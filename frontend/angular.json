@@ -61,6 +61,10 @@
             },
             "ssr": {
               "entry": "src/server.ts"
+            },
+            "outputPath": {
+              "base": "dist/frontend",
+              "media": "fonts"
             }
           },
           "configurations": {
