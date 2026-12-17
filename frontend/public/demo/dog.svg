@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500"><defs><pattern id="h" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#2a2620" stroke-width="1.6"/></pattern><pattern id="hl" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)"><line x1="0" y1="0" x2="0" y2="9" stroke="#2a2620" stroke-width="1"/></pattern><pattern id="d" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="3.5" cy="3.5" r="1.4" fill="#2a2620"/></pattern><pattern id="x" width="7" height="7" patternUnits="userSpaceOnUse"><path d="M0 0L7 7M7 0L0 7" stroke="#2a2620" stroke-width="1"/></pattern></defs>
+<rect width="800" height="500" fill="#efe6d0"/>
+<path d="M0 380h800v120H0z" fill="url(#hl)"/><path d="M0 380h800" stroke="#2a2620" stroke-width="4"/>
+<g stroke="#2a2620" stroke-width="5"><path d="M300 380c-10-80 10-150 70-180l10-40c4-20 30-24 40-6l14 28c40 6 70 30 76 60l40 10c16 4 18 26 2 32l-60 20c-6 40-26 70-56 86l-4 20h-30l-2-18h-40l-4 18h-30z" fill="url(#h)"/>
+<path d="M380 160c-30 0-50 20-40 60" fill="none"/><circle cx="455" cy="230" r="7" fill="#2a2620"/><path d="M546 278c10 6 10 18 0 22" fill="#2a2620"/>
+<path d="M300 330c-40 10-70-10-80-40" fill="none" stroke-width="7"/><rect x="392" y="286" width="70" height="12" rx="6" fill="#2a2620"/><circle cx="430" cy="306" r="9" fill="#efe6d0"/></g>
+<path d="M610 150c-20-34-70-14-50 24l50 46 50-46c20-38-30-58-50-24z" fill="#2a2620"/>
+<path d="M150 170c-12-20-42-8-30 14l30 28 30-28c12-22-18-34-30-14z" fill="none" stroke="#2a2620" stroke-width="4"/>
+<text x="610" y="270" text-anchor="middle" font-family="Georgia,serif" font-size="30" font-style="italic" fill="#2a2620">Welcome</text>
+<text x="610" y="304" text-anchor="middle" font-family="Georgia,serif" font-size="30" font-style="italic" fill="#2a2620">home!</text>
+<rect x="6" y="6" width="788" height="488" fill="none" stroke="#2a2620" stroke-width="6"/>
+</svg>

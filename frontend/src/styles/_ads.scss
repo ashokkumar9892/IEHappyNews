@@ -1,0 +1,200 @@
+// ===================================================================
+//  1960s newspaper advertisements — original HTML/CSS designs
+// ===================================================================
+
+.np-ad-wrap {
+  padding: .9rem 0;
+  > .np-ad-label {
+    display: block;
+    margin-bottom: .3rem;
+    text-align: center;
+    font-family: var(--font-caps);
+    font-size: .56rem;
+    letter-spacing: .3em;
+    text-transform: uppercase;
+    color: var(--brown);
+  }
+}
+
+.ad {
+  display: block;
+  position: relative;
+  color: var(--ink);
+  text-decoration: none;
+  text-align: center;
+  background: rgba(255, 253, 244, .55);
+  transition: transform .15s ease;
+  &:hover { transform: translateY(-1px); }
+  &:hover .ad__cta { background: var(--accent); border-color: var(--accent); }
+  &__headline { margin: 0; font-family: var(--font-head); font-weight: 900; line-height: 1.05; text-wrap: balance; }
+  &__sub { margin: .3rem 0 0; font-family: var(--font-caps); font-size: .7rem; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+  &__body { margin: .55rem 0 0; font-family: var(--font-garamond); font-size: .98rem; line-height: 1.4; }
+  &__cta {
+    display: inline-block;
+    margin-top: .7rem;
+    padding: .35rem .8rem;
+    border: 2px solid var(--ink);
+    background: var(--ink);
+    color: var(--paper);
+    font-family: var(--font-caps);
+    font-size: .66rem;
+    font-weight: 700;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    transition: background .15s ease;
+  }
+  &__url { display: block; margin-top: .45rem; font-family: var(--font-head); font-weight: 900; font-size: 1.05rem; letter-spacing: .02em; }
+}
+
+// --- Vintage Radio (KMEN 129) ---
+.ad--Radio {
+  padding: 1rem .9rem 1.05rem;
+  border: 5px double var(--ink);
+  .ad__icon { display: block; width: 74px; height: auto; margin: 0 auto .35rem; }
+  .ad__headline { font-style: italic; font-size: 1.45rem; }
+  .ad__call {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: .5rem;
+    margin: .55rem 0 .1rem;
+    font-family: var(--font-head);
+    font-weight: 900;
+    font-size: 2.35rem;
+    letter-spacing: .06em;
+    line-height: 1;
+    .dial {
+      display: inline-grid;
+      place-items: center;
+      width: 3.1rem;
+      height: 3.1rem;
+      border: 3px solid var(--ink);
+      border-radius: 50%;
+      font-size: 1.15rem;
+      letter-spacing: 0;
+      box-shadow: inset 0 0 0 3px var(--paper), inset 0 0 0 4px var(--ink);
+    }
+  }
+  .ad__sub { font-family: var(--font-garamond); font-style: italic; text-transform: none; letter-spacing: 0; font-size: 1.05rem; font-weight: 400; }
+}
+
+// --- Bargain Starburst (RADS10) ---
+.ad--Bargain {
+  padding: 1.4rem .9rem 1rem;
+  border: 2px solid var(--ink);
+  box-shadow: inset 0 0 0 4px var(--paper), inset 0 0 0 5px var(--ink);
+  .ad__burst {
+    position: absolute;
+    top: -.85rem;
+    right: -.3rem;
+    display: grid;
+    place-items: center;
+    width: 4.3rem;
+    height: 4.3rem;
+    background: var(--accent);
+    color: #FFF8E8;
+    font-family: var(--font-head);
+    font-weight: 900;
+    font-size: .78rem;
+    line-height: 1;
+    text-transform: uppercase;
+    transform: rotate(14deg);
+    clip-path: polygon(50% 0%, 61% 18%, 82% 9%, 79% 31%, 100% 38%, 84% 53%, 97% 72%, 75% 74%, 72% 96%, 54% 84%, 36% 100%, 31% 78%, 9% 82%, 17% 61%, 0% 47%, 19% 37%, 12% 15%, 34% 19%);
+  }
+  .ad__headline { font-size: 1.55rem; text-transform: uppercase; letter-spacing: -.01em; }
+  .ad__sub { color: var(--accent); }
+  .ad__url { font-size: 1.35rem; }
+}
+
+// --- Bold Savings (BypassAndSave) ---
+.ad--Savings {
+  padding: .95rem .9rem 0;
+  border: 4px solid var(--ink);
+  overflow: hidden;
+  .ad__headline {
+    font-size: 2.45rem;
+    text-transform: uppercase;
+    line-height: .95;
+    letter-spacing: -.02em;
+    em { display: block; font-style: italic; color: var(--accent); text-transform: none; font-size: .62em; letter-spacing: 0; }
+  }
+  .ad__swash { display: block; width: 70%; height: 6px; margin: .45rem auto .2rem; background: var(--accent); clip-path: polygon(0 40%, 100% 0, 98% 100%, 2% 70%); }
+  .ad__url { margin: .8rem -.9rem 0; padding: .5rem; background: var(--ink); color: var(--paper); font-size: 1.05rem; }
+}
+
+// --- Classic Ornamental ---
+.ad--Classic {
+  padding: 1.25rem 1rem 1.1rem;
+  border: 1px solid var(--ink);
+  outline: 1px solid var(--ink);
+  outline-offset: -6px;
+  .ad__orn { display: block; font-size: 1.2rem; color: var(--brown); line-height: 1; }
+  .ad__headline { font-size: 1.4rem; font-style: italic; margin-top: .25rem; }
+  .ad__cta { background: transparent; color: var(--ink); }
+  &:hover .ad__cta { color: var(--paper); }
+}
+
+// --- Clip-Out Coupon ---
+.ad--Coupon {
+  padding: 1.15rem 1rem 1rem;
+  border: 2px dashed var(--ink);
+  background: rgba(255, 251, 236, .75);
+  .ad__scissors {
+    position: absolute;
+    top: -.85rem;
+    left: 1.1rem;
+    padding: 0 .3rem;
+    background: var(--paper);
+    font-size: 1.25rem;
+    line-height: 1.3;
+  }
+  .ad__ribbon {
+    display: inline-block;
+    margin-bottom: .45rem;
+    padding: .18rem .7rem;
+    background: var(--accent);
+    color: #FFF8E8;
+    font-family: var(--font-caps);
+    font-size: .64rem;
+    font-weight: 700;
+    letter-spacing: .22em;
+    text-transform: uppercase;
+  }
+  .ad__headline { font-size: 1.5rem; }
+  &.ad--wide {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 1.2rem;
+    align-items: center;
+    text-align: left;
+    .ad__ribbon { margin: 0; writing-mode: vertical-rl; transform: rotate(180deg); padding: .7rem .25rem; }
+    .ad__headline { font-size: 1.8rem; }
+    .ad__right { text-align: center; }
+    @media (max-width: 700px) { grid-template-columns: 1fr; text-align: center; .ad__ribbon { writing-mode: horizontal-tb; transform: none; } }
+  }
+}
+
+// --- Full-width Announcement ---
+.ad--Announcement {
+  padding: 1rem 1.2rem;
+  border-top: 4px solid var(--ink);
+  border-bottom: 4px solid var(--ink);
+  box-shadow: inset 0 3px 0 var(--paper), inset 0 4px 0 var(--ink), inset 0 -3px 0 var(--paper), inset 0 -4px 0 var(--ink);
+  .ad__stars { display: block; color: var(--accent); letter-spacing: .6em; font-size: .9rem; }
+  .ad__inner {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr;
+    gap: 1.5rem;
+    align-items: center;
+    @media (max-width: 800px) { grid-template-columns: 1fr; gap: .4rem; }
+  }
+  .ad__headline { font-size: clamp(1.7rem, 3.6vw, 2.7rem); text-transform: uppercase; letter-spacing: -.01em; }
+  .ad__right { border-left: 1px solid var(--rule); padding-left: 1.5rem; @media (max-width: 800px) { border-left: 0; padding-left: 0; } }
+}
+
+// --- Uploaded image ---
+.ad--Image {
+  padding: 0;
+  background: transparent;
+  img { display: block; width: 100%; height: auto; border: 1px solid var(--ink); }
+}

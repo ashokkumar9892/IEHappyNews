@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500"><defs><pattern id="h" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#2a2620" stroke-width="1.6"/></pattern><pattern id="hl" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)"><line x1="0" y1="0" x2="0" y2="9" stroke="#2a2620" stroke-width="1"/></pattern><pattern id="d" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="3.5" cy="3.5" r="1.4" fill="#2a2620"/></pattern><pattern id="x" width="7" height="7" patternUnits="userSpaceOnUse"><path d="M0 0L7 7M7 0L0 7" stroke="#2a2620" stroke-width="1"/></pattern></defs>
+<rect width="800" height="500" fill="#efe6d0"/>
+<rect x="90" y="90" width="620" height="360" fill="url(#hl)" stroke="#2a2620" stroke-width="5"/>
+<rect x="150" y="110" width="500" height="70" fill="#efe6d0" stroke="#2a2620" stroke-width="5"/>
+<text x="400" y="162" text-anchor="middle" font-family="Georgia,serif" font-size="46" font-weight="bold" fill="#2a2620" letter-spacing="10">BAKERY</text>
+<g stroke="#2a2620" stroke-width="4"><path d="M70 200h660l-30 50H100z" fill="#efe6d0"/>
+<path d="M126 200l-26 50M186 200l-16 50M246 200l-6 50M306 200l4 50M366 200l14 50M426 200l24 50M486 200l34 50M546 200l44 50M606 200l54 50M666 200l34 50" /></g>
+<g fill="#2a2620"><path d="M100 250h600v8H100z"/><path d="M100 250 q30 22 60 0 q30 22 60 0 q30 22 60 0 q30 22 60 0 q30 22 60 0 q30 22 60 0 q30 22 60 0 q30 22 60 0 q30 22 60 0 q30 22 60 0z"/></g>
+<rect x="140" y="285" width="300" height="150" fill="#efe6d0" stroke="#2a2620" stroke-width="5"/>
+<g stroke="#2a2620" stroke-width="4" fill="url(#h)"><ellipse cx="200" cy="395" rx="44" ry="22"/><ellipse cx="290" cy="395" rx="44" ry="22"/><ellipse cx="380" cy="395" rx="44" ry="22"/><ellipse cx="245" cy="355" rx="40" ry="20"/><ellipse cx="335" cy="355" rx="40" ry="20"/></g>
+<g stroke="#2a2620" stroke-width="3" fill="none"><path d="M180 390l20-8M270 390l20-8M360 390l20-8"/></g>
+<rect x="500" y="285" width="130" height="165" fill="#efe6d0" stroke="#2a2620" stroke-width="5"/><circle cx="610" cy="370" r="7" fill="#2a2620"/>
+<text x="565" y="330" text-anchor="middle" font-family="Georgia,serif" font-size="22" font-style="italic" fill="#2a2620">Free</text>
+<text x="565" y="356" text-anchor="middle" font-family="Georgia,serif" font-size="22" font-style="italic" fill="#2a2620">Meals</text>
+<path d="M40 450h720" stroke="#2a2620" stroke-width="6"/>
+<rect x="6" y="6" width="788" height="488" fill="none" stroke="#2a2620" stroke-width="6"/>
+</svg>

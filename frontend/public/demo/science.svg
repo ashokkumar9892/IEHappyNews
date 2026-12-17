@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500"><defs><pattern id="h" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#2a2620" stroke-width="1.6"/></pattern><pattern id="hl" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)"><line x1="0" y1="0" x2="0" y2="9" stroke="#2a2620" stroke-width="1"/></pattern><pattern id="d" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="3.5" cy="3.5" r="1.4" fill="#2a2620"/></pattern><pattern id="x" width="7" height="7" patternUnits="userSpaceOnUse"><path d="M0 0L7 7M7 0L0 7" stroke="#2a2620" stroke-width="1"/></pattern></defs>
+<rect width="800" height="500" fill="#efe6d0"/><rect width="800" height="500" fill="url(#d)" opacity=".18"/>
+<g stroke="#2a2620" stroke-width="5" fill="none"><ellipse cx="190" cy="190" rx="120" ry="42"/><ellipse cx="190" cy="190" rx="120" ry="42" transform="rotate(60 190 190)"/><ellipse cx="190" cy="190" rx="120" ry="42" transform="rotate(-60 190 190)"/></g>
+<circle cx="190" cy="190" r="22" fill="#2a2620"/>
+<g stroke="#2a2620" stroke-width="5"><path d="M330 120h140v60l-30 50 0 0H360l-30-50z" fill="url(#h)"/><path d="M350 120h100" /><path d="M360 230h80v40H360z" fill="#2a2620"/><path d="M330 270h140v24H330z" fill="#efe6d0"/><path d="M310 294h180v30H310z" fill="#2a2620"/>
+<path d="M330 135c-50 0-60 60-10 75M470 135c50 0 60 60 10 75" fill="none"/></g>
+<text x="400" y="318" text-anchor="middle" font-family="Georgia,serif" font-size="20" font-weight="bold" fill="#efe6d0" letter-spacing="3">1ST PRIZE</text>
+<g stroke="#2a2620" stroke-width="5"><path d="M600 120h50v110l70 160c8 20-4 34-24 34H554c-20 0-32-14-24-34l70-160z" fill="#efe6d0"/><path d="M548 330h154l16 36c8 20-4 34-24 34H556c-20 0-32-14-24-34z" fill="url(#hl)"/><path d="M590 120h70" stroke-width="7"/></g>
+<g fill="none" stroke="#2a2620" stroke-width="3"><circle cx="610" cy="300" r="8"/><circle cx="640" cy="270" r="6"/><circle cx="628" cy="240" r="5"/><circle cx="650" cy="90" r="10"/><circle cx="625" cy="60" r="7"/></g>
+<path d="M60 430h680" stroke="#2a2620" stroke-width="4"/><path d="M60 444h680" stroke="#2a2620" stroke-width="1.5"/>
+<rect x="6" y="6" width="788" height="488" fill="none" stroke="#2a2620" stroke-width="6"/>
+</svg>

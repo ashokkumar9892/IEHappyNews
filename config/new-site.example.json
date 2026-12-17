@@ -1,0 +1,20 @@
+{
+  "siteKey": "desertgoodnews",
+  "websiteName": "Desert Good News",
+  "mastheadText": "Desert Good News",
+  "primaryDomain": "desertgoodnews.com",
+  "extraDomains": ["www.desertgoodnews.com"],
+  "geographicArea": "The Coachella Valley",
+  "state": "California",
+  "timeZone": "America/Los_Angeles",
+  "tagline": "No Bad News. No Politics. No Paywalls.",
+  "subtitle": "Bringing Good News to the Desert",
+  "contactEmail": "editor@desertgoodnews.com",
+  "counties": [
+    { "name": "Riverside County", "cities": ["Palm Springs", "Palm Desert", "Indio", "La Quinta", "Cathedral City"] }
+  ],
+  "promoLinks": [
+    { "label": "Advertise With Us", "url": "https://desertgoodnews.com/advertise", "description": "Reach happy local readers" }
+  ],
+  "createHouseAds": true
+}

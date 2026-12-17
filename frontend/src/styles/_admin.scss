@@ -1,0 +1,108 @@
+// ===================================================================
+//  The Wire Room — clean, modern dashboard with vintage branding
+// ===================================================================
+
+.wire-room {
+  @apply min-h-screen bg-stone-100 text-stone-900;
+  font-family: 'Libre Baskerville', Georgia, serif;
+  font-size: 14px;
+  input, select, textarea, button { font-family: inherit; }
+}
+
+.wr-brand { font-family: 'UnifrakturMaguntia', serif; }
+
+.wr-card { @apply rounded-md border border-stone-300 bg-white p-5 shadow-sm; }
+.wr-card-title { @apply mb-3 text-base font-bold text-stone-900; font-family: 'Playfair Display', Georgia, serif; }
+.wr-page-title { @apply text-2xl font-black text-stone-900; font-family: 'Playfair Display', Georgia, serif; }
+.wr-muted { @apply text-sm text-stone-500; }
+
+.wr-label { @apply mb-1 block text-xs font-bold uppercase tracking-wider text-stone-600; }
+.wr-input {
+  @apply block w-full rounded border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-inner;
+  &:focus { @apply border-vintage-red outline-none ring-2 ring-vintage-red/20; }
+  &[disabled] { @apply bg-stone-100 text-stone-500; }
+}
+textarea.wr-input { min-height: 5.5rem; }
+.wr-help { @apply mt-1 text-xs text-stone-500; }
+.wr-error { @apply mt-1 text-xs font-semibold text-red-700; }
+
+.wr-btn {
+  @apply inline-flex items-center justify-center gap-1.5 rounded border border-stone-300 bg-white px-3 py-2 text-sm font-semibold text-stone-800 shadow-sm transition;
+  &:hover:not([disabled]) { @apply border-stone-400 bg-stone-50; }
+  &[disabled] { @apply cursor-not-allowed opacity-50; }
+}
+.wr-btn-primary {
+  @apply border-ink bg-ink text-paper;
+  &:hover:not([disabled]) { @apply border-vintage-red bg-vintage-red text-white; }
+}
+.wr-btn-red { @apply border-vintage-red bg-vintage-red text-white; &:hover:not([disabled]) { @apply bg-red-900; } }
+.wr-btn-danger { @apply border-red-300 text-red-800; &:hover:not([disabled]) { @apply border-red-500 bg-red-50; } }
+.wr-btn-sm { @apply px-2 py-1 text-xs; }
+.wr-btn-link { @apply text-sm font-semibold text-vintage-red underline-offset-2; &:hover { @apply underline; } }
+
+.wr-badge { @apply inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide; }
+.wr-badge-Published, .wr-badge-Running, .wr-badge-Approved { @apply bg-green-100 text-green-800; }
+.wr-badge-Draft, .wr-badge-Inactive { @apply bg-stone-200 text-stone-700; }
+.wr-badge-Scheduled, .wr-badge-Pending { @apply bg-amber-100 text-amber-800; }
+.wr-badge-Archived, .wr-badge-Expired { @apply bg-blue-100 text-blue-800; }
+.wr-badge-Deleted, .wr-badge-Rejected, .wr-badge-Spam { @apply bg-red-100 text-red-800; }
+.wr-badge-demo { @apply bg-purple-100 text-purple-800; }
+.wr-badge-home { @apply bg-ink text-paper; }
+
+.wr-table {
+  @apply w-full border-collapse text-sm;
+  th { @apply border-b-2 border-stone-300 px-3 py-2 text-left text-xs font-bold uppercase tracking-wider text-stone-600; }
+  td { @apply border-b border-stone-200 px-3 py-2.5 align-top; }
+  tr:hover td { @apply bg-stone-50; }
+}
+
+.wr-stat {
+  @apply rounded-md border border-stone-300 bg-white p-4 shadow-sm;
+  .wr-stat-value { @apply text-3xl font-black text-ink; font-family: 'Playfair Display', Georgia, serif; }
+  .wr-stat-label { @apply mt-1 text-xs font-bold uppercase tracking-wider text-stone-500; }
+}
+
+.wr-tabs { @apply mb-4 flex flex-wrap gap-1 border-b border-stone-300; }
+.wr-tab {
+  @apply -mb-px border-b-2 border-transparent px-3 py-2 text-sm font-semibold text-stone-600;
+  &:hover { @apply text-stone-900; }
+  &.active { @apply border-vintage-red text-vintage-red; }
+}
+
+.wr-toast {
+  @apply fixed bottom-5 right-5 z-50 max-w-sm rounded-md px-4 py-3 text-sm font-semibold shadow-lg;
+  &.ok { @apply bg-ink text-paper; }
+  &.err { @apply bg-red-700 text-white; }
+}
+
+.wr-alert { @apply rounded border px-4 py-3 text-sm; }
+.wr-alert-warn { @apply border-amber-300 bg-amber-50 text-amber-900; }
+.wr-alert-err { @apply border-red-300 bg-red-50 text-red-900; }
+.wr-alert-info { @apply border-stone-300 bg-stone-50 text-stone-800; }
+
+// ---------- Layout designer ----------
+.ld-section { @apply mb-3 rounded border border-stone-300 bg-paper shadow-sm; }
+.ld-section-head { @apply flex flex-wrap items-center gap-2 border-b border-stone-300 bg-stone-200/70 px-3 py-1.5 text-xs; }
+.ld-slots { @apply grid gap-0; }
+.ld-slot {
+  @apply min-h-[84px] p-2;
+  & + .ld-slot { @apply border-l border-dashed border-stone-400; }
+}
+.ld-item {
+  @apply mb-2 cursor-grab rounded border border-stone-300 bg-white p-2 text-xs shadow-sm;
+  &:active { @apply cursor-grabbing; }
+  &.is-ad { @apply border-dashed border-vintage-brown bg-amber-50; }
+  &.is-hidden { @apply opacity-60; }
+  .ld-title { @apply font-bold leading-snug text-stone-900; font-family: 'Playfair Display', Georgia, serif; }
+  .ld-title-ExtraLarge { font-size: 1.15rem; }
+  .ld-title-Large { font-size: 1rem; }
+  .ld-title-Medium { font-size: .9rem; }
+  .ld-title-Small { font-size: .8rem; }
+}
+.ld-empty { @apply rounded border border-dashed border-stone-300 p-3 text-center text-xs italic text-stone-400; }
+.ld-palette-item { @apply mb-1.5 cursor-grab rounded border border-stone-300 bg-white px-2 py-1.5 text-xs shadow-sm; }
+.cdk-drag-preview { @apply rounded border border-vintage-red bg-white p-2 text-xs shadow-xl; box-sizing: border-box; }
+.cdk-drag-placeholder { @apply rounded border-2 border-dashed border-vintage-red bg-red-50 opacity-60; }
+.cdk-drag-animating { transition: transform 200ms cubic-bezier(0, 0, .2, 1); }
+.cdk-drop-list-dragging .ld-item:not(.cdk-drag-placeholder) { transition: transform 200ms cubic-bezier(0, 0, .2, 1); }
+.cdk-drop-list-receiving { @apply bg-red-50/40; }

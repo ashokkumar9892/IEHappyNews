@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500"><defs><pattern id="h" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#2a2620" stroke-width="1.6"/></pattern><pattern id="hl" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)"><line x1="0" y1="0" x2="0" y2="9" stroke="#2a2620" stroke-width="1"/></pattern><pattern id="d" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="3.5" cy="3.5" r="1.4" fill="#2a2620"/></pattern><pattern id="x" width="7" height="7" patternUnits="userSpaceOnUse"><path d="M0 0L7 7M7 0L0 7" stroke="#2a2620" stroke-width="1"/></pattern></defs>
+<rect width="800" height="500" fill="#efe6d0"/><rect width="800" height="500" fill="url(#d)" opacity=".15"/>
+<g stroke="#2a2620" stroke-width="5"><rect x="110" y="250" width="260" height="150" fill="url(#h)"/><rect x="140" y="170" width="200" height="80" fill="#efe6d0"/><path d="M110 300 q32 26 65 0 q32 26 65 0 q32 26 65 0 q32 26 65 0" fill="none"/>
+<path d="M140 205 q25 20 50 0 q25 20 50 0 q25 20 50 0 q25 20 50 0" fill="none"/><path d="M80 400h320" stroke-width="7"/></g>
+<text x="240" y="355" text-anchor="middle" font-family="Georgia,serif" font-size="64" font-weight="bold" fill="#efe6d0" stroke="#2a2620" stroke-width="2">100</text>
+<g stroke="#2a2620" stroke-width="5"><path d="M190 170v-45M240 170v-55M290 170v-45"/></g>
+<g fill="#2a2620"><path d="M190 118c-10-14 0-26 0-26s10 12 0 26z"/><path d="M240 108c-10-14 0-26 0-26s10 12 0 26z"/><path d="M290 118c-10-14 0-26 0-26s10 12 0 26z"/></g>
+<g stroke="#2a2620" stroke-width="5"><rect x="450" y="280" width="250" height="90" fill="#2a2620"/><path d="M600 280v-60h70l30 60z" fill="#efe6d0"/><rect x="460" y="240" width="140" height="14" fill="url(#h)"/><path d="M470 254v26M590 254v26"/>
+<circle cx="500" cy="380" r="28" fill="#efe6d0"/><circle cx="650" cy="380" r="28" fill="#efe6d0"/><circle cx="500" cy="380" r="9" fill="#2a2620"/><circle cx="650" cy="380" r="9" fill="#2a2620"/></g>
+<text x="555" y="335" text-anchor="middle" font-family="Georgia,serif" font-size="26" font-weight="bold" fill="#efe6d0" letter-spacing="4">ENGINE 1</text>
+<g stroke="#2a2620" stroke-width="3" fill="none"><path d="M430 140l18 18M760 140l-18 18M595 80v24M520 100l10 18M670 100l-10 18"/></g>
+<path d="M60 412h680" stroke="#2a2620" stroke-width="3"/>
+<rect x="6" y="6" width="788" height="488" fill="none" stroke="#2a2620" stroke-width="6"/>
+</svg>

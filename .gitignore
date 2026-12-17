@@ -1,0 +1,29 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+TestResults/
+
+# Runtime data written by the API (uploads, data-protection keys, logs)
+App_Data/
+logs/
+
+# Local secrets — never commit real configuration
+appsettings.*.local.json
+appsettings.Production.json
+appsettings.Staging.json
+*.env
+.env
+!*.env.example
+
+# Node / Angular
+node_modules/
+dist/
+.angular/
+
+# Playwright output and saved sessions
+frontend/e2e/.results/
+frontend/e2e/.auth/
+playwright-report/

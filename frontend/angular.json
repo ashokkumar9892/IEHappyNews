@@ -1,0 +1,111 @@
+{
+  "$schema": "./node_modules/@angular/cli/lib/config/schema.json",
+  "version": 1,
+  "cli": {
+    "packageManager": "npm"
+  },
+  "newProjectRoot": "projects",
+  "projects": {
+    "frontend": {
+      "projectType": "application",
+      "schematics": {
+        "@schematics/angular:component": {
+          "style": "scss"
+        }
+      },
+      "root": "",
+      "sourceRoot": "src",
+      "prefix": "app",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "src/main.ts",
+            "tsConfig": "tsconfig.app.json",
+            "inlineStyleLanguage": "scss",
+            "assets": [
+              {
+                "glob": "**/*",
+                "input": "public"
+              }
+            ],
+            "styles": [
+              "node_modules/@fontsource/unifrakturmaguntia/latin-400.css",
+              "node_modules/@fontsource/playfair-display/latin-400.css",
+              "node_modules/@fontsource/playfair-display/latin-700.css",
+              "node_modules/@fontsource/playfair-display/latin-800.css",
+              "node_modules/@fontsource/playfair-display/latin-900.css",
+              "node_modules/@fontsource/playfair-display/latin-400-italic.css",
+              "node_modules/@fontsource/playfair-display/latin-700-italic.css",
+              "node_modules/@fontsource/playfair-display/latin-900-italic.css",
+              "node_modules/@fontsource/libre-baskerville/latin-400.css",
+              "node_modules/@fontsource/libre-baskerville/latin-400-italic.css",
+              "node_modules/@fontsource/libre-baskerville/latin-700.css",
+              "node_modules/@fontsource/eb-garamond/latin-400.css",
+              "node_modules/@fontsource/eb-garamond/latin-400-italic.css",
+              "node_modules/@fontsource/eb-garamond/latin-600.css",
+              "node_modules/@fontsource/old-standard-tt/latin-400.css",
+              "node_modules/@fontsource/old-standard-tt/latin-400-italic.css",
+              "node_modules/@fontsource/old-standard-tt/latin-700.css",
+              "src/styles.scss"
+            ],
+            "server": "src/main.server.ts",
+            "outputMode": "server",
+            "security": {
+              "allowedHosts": [
+                "localhost",
+                "127.0.0.1",
+                "iehappynews.com",
+                "www.iehappynews.com"
+              ]
+            },
+            "ssr": {
+              "entry": "src/server.ts"
+            }
+          },
+          "configurations": {
+            "production": {
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "900kB",
+                  "maximumError": "1.5MB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "8kB",
+                  "maximumError": "16kB"
+                }
+              ],
+              "outputHashing": "all"
+            },
+            "development": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true
+            }
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "configurations": {
+            "production": {
+              "buildTarget": "frontend:build:production"
+            },
+            "development": {
+              "buildTarget": "frontend:build:development"
+            }
+          },
+          "defaultConfiguration": "development",
+          "options": {
+            "proxyConfig": "proxy.conf.json"
+          }
+        },
+        "test": {
+          "builder": "@angular/build:unit-test"
+        }
+      }
+    }
+  }
+}

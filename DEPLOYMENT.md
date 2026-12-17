@@ -1,0 +1,106 @@
+# Deployment
+
+Two independently deployable pieces:
+
+| Piece | What | Runs on |
+|---|---|---|
+| **API** | `backend/src/IEHappyNews.Api` (ASP.NET Core 10) | IIS (ASP.NET Core Module) or Azure App Service (Windows/Linux) |
+| **Web** | `frontend/dist/frontend` (Angular SSR, Node 20+) | IIS with iisnode / HttpPlatformHandler, Azure App Service (Node), or any Node host |
+
+Only the **Web** server is exposed to the internet. It renders pages and forwards `/api`, `/media`, `/sitemap.xml` and
+`/robots.txt` to the API's private address, adding `X-Forwarded-Host/Proto/For` so the API knows which newspaper and
+which visitor the request is for. The API trusts forwarded headers only from loopback (and `ForwardedHeaders:KnownProxies`).
+
+> Nothing has been deployed. Production deployment and DNS changes require the owner's approval.
+
+## 1. Build
+
+```bash
+cd backend
+dotnet publish src/IEHappyNews.Api -c Release -o ../publish/api
+
+cd ../frontend
+npm ci
+npm run build              # output: dist/frontend/{browser,server}
+```
+
+## 2. Configuration (environment variables or a secret store — never in source control)
+
+### API
+
+| Setting | Env var | Notes |
+|---|---|---|
+| Connection string | `ConnectionStrings__DefaultConnection` | least-privilege login (see DATABASE_SETUP.md) |
+| Migrate on start | `Database__ApplyMigrationsOnStartup` | `false` when a DBA runs the SQL script |
+| Setup token | `Setup__Token` | long random value used once to create the first admin; remove afterwards |
+| Analytics hash key | `Analytics__HashSecret` | long random value; keep stable (changing it resets visitor estimates) |
+| Uploads folder | `Storage__UploadsPath` | outside the web root; the app pool needs modify rights |
+| Data-protection keys | `DataProtection__KeysPath` | persistent folder (cookies/CSRF survive restarts); back it up |
+| Trusted proxies | `ForwardedHeaders__KnownProxies__0` | IP of the Web server if it is not on the same machine |
+| HTTPS redirect | `Https__Redirect` | `true` unless TLS terminates in front |
+| Demo content | `Seed__DemoContent` | **must be `false`** in production |
+| Environment | `ASPNETCORE_ENVIRONMENT` | `Production` |
+
+A template is in [`appsettings.Production.example.json`](backend/src/IEHappyNews.Api/appsettings.Production.example.json).
+
+### Web server
+
+| Env var | Example |
+|---|---|
+| `PORT` | `4000` (IIS/Azure supply this automatically) |
+| `API_INTERNAL_URL` | `http://localhost:5080` |
+| `ALLOWED_HOSTS` | `iehappynews.com,www.iehappynews.com` (every newspaper's hostnames) |
+
+See [`frontend/.env.example`](frontend/.env.example).
+
+## 3a. IIS (single Windows server)
+
+1. Install the **.NET 10 Hosting Bundle**, **Node.js 20+**, and **URL Rewrite** + **HttpPlatformHandler**.
+2. **API site** — physical path `publish/api`, binding `http://localhost:5080` only (not public). App pool: *No Managed Code*.
+   Set the environment variables in `web.config` (`<aspNetCore><environmentVariables>`) or the app pool.
+3. **Web site** — physical path `frontend/dist/frontend`, public bindings for every newspaper hostname (443 with certificates).
+   `web.config`:
+
+   ```xml
+   <configuration>
+     <system.webServer>
+       <handlers><add name="httpPlatformHandler" path="*" verb="*" modules="httpPlatformHandler" resourceType="Unspecified"/></handlers>
+       <httpPlatform processPath="C:\Program Files\nodejs\node.exe" arguments="server\server.mjs"
+                     stdoutLogEnabled="true" stdoutLogFile=".\logs\node" startupTimeLimit="60">
+         <environmentVariables>
+           <environmentVariable name="PORT" value="%HTTP_PLATFORM_PORT%"/>
+           <environmentVariable name="API_INTERNAL_URL" value="http://localhost:5080"/>
+           <environmentVariable name="ALLOWED_HOSTS" value="iehappynews.com,www.iehappynews.com"/>
+         </environmentVariables>
+       </httpPlatform>
+     </system.webServer>
+   </configuration>
+   ```
+
+4. Grant the API app-pool identity modify rights on the uploads and keys folders only.
+
+## 3b. Azure App Service
+
+* **API**: Windows or Linux App Service (.NET 10), VNet-integrated or with access restricted to the Web app's outbound IPs.
+  Connection string in *Configuration → Connection strings*; other settings as App Settings (use `__` separators).
+  Put `Storage__UploadsPath` and `DataProtection__KeysPath` on a mounted Azure Files share (`/mounts/...`).
+* **Web**: Node 20 App Service, startup command `node server/server.mjs`, App Settings `API_INTERNAL_URL`
+  (the API's private URL) and `ALLOWED_HOSTS`. Add the custom domains and managed certificates here.
+* **Database**: Azure SQL Database (S0 is plenty to start), firewall limited to the API.
+
+## 4. First start in production
+
+1. Deploy with `Setup__Token` set to a long random value.
+2. Browse to `https://<domain>/wire-room/setup`, enter the token, create the administrator.
+3. Remove `Setup__Token` (setup is disabled anyway once an admin exists).
+4. Fill in *Website Settings*, add real stories, design the homepage, publish.
+
+## 5. Health and logs
+
+* `GET /api/health` → `{"status":"ok","time":"..."}` (no database or version details).
+* API logs: Serilog to console and `logs/iehappynews-YYYYMMDD.log` (rolling daily) — no passwords, tokens or IPs are logged.
+
+## Low-cost hosting estimate
+
+One small Windows VM or two Basic App Service plans + an S0 Azure SQL database comfortably serve tens of thousands of
+daily visitors; pages are lightweight server-rendered HTML with self-hosted fonts and no third-party scripts.
