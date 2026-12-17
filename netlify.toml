@@ -1,0 +1,62 @@
+# Netlify hosting for the IE Happy News website (Angular, client-side rendered on Netlify).
+# The ASP.NET Core API runs on Azure App Service; Netlify proxies /api and /media to it so the
+# browser only ever talks to one origin (cookies, CSRF and SameSite=Strict keep working).
+
+[build]
+  base    = "frontend"
+  command = "npm ci && npm run build"
+  # The SSR build writes the browser app here; its entry page is index.csr.html (there is no index.html).
+  publish = "dist/frontend/browser"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# ---- Backend proxy (Azure App Service) ----
+[[redirects]]
+  from   = "/api/*"
+  to     = "https://iehappynews-api.azurewebsites.net/api/:splat"
+  status = 200
+  force  = true
+
+[[redirects]]
+  from   = "/media/*"
+  to     = "https://iehappynews-api.azurewebsites.net/media/:splat"
+  status = 200
+  force  = true
+
+[[redirects]]
+  from   = "/sitemap.xml"
+  to     = "https://iehappynews-api.azurewebsites.net/sitemap.xml"
+  status = 200
+  force  = true
+
+[[redirects]]
+  from   = "/robots.txt"
+  to     = "https://iehappynews-api.azurewebsites.net/robots.txt"
+  status = 200
+  force  = true
+
+# ---- Single-page app: every other path loads the Angular app ----
+[[redirects]]
+  from   = "/*"
+  to     = "/index.csr.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options  = "nosniff"
+    X-Frame-Options         = "SAMEORIGIN"
+    Referrer-Policy         = "strict-origin-when-cross-origin"
+    Permissions-Policy      = "camera=(), microphone=(), geolocation=(), payment=()"
+    Content-Security-Policy = "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'"
+
+# Fingerprinted bundles can be cached for a year.
+[[headers]]
+  for = "/*.js"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+[[headers]]
+  for = "/*.css"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

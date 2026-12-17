@@ -107,9 +107,17 @@ try
     builder.Services.Configure<ForwardedHeadersOptions>(o =>
     {
         o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
-        o.ForwardLimit = 2;
+        o.ForwardLimit = config.GetValue("ForwardedHeaders:ForwardLimit", 2);
         foreach (var proxy in config.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? [])
             if (IPAddress.TryParse(proxy, out var ip)) o.KnownProxies.Add(ip);
+        // PaaS hosting (Azure App Service front ends, Netlify proxy) uses changing proxy addresses.
+        // When enabled, the last ForwardLimit hops of X-Forwarded-* are trusted; the API must then
+        // only be reachable through those proxies (App Service always is).
+        if (config.GetValue("ForwardedHeaders:TrustAllProxies", false))
+        {
+            o.KnownIPNetworks.Clear();
+            o.KnownProxies.Clear();
+        }
     });
 
     builder.Services.AddControllers()

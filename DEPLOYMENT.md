@@ -88,6 +88,27 @@ See [`frontend/.env.example`](frontend/.env.example).
   (the API's private URL) and `ALLOWED_HOSTS`. Add the custom domains and managed certificates here.
 * **Database**: Azure SQL Database (S0 is plenty to start), firewall limited to the API.
 
+## 3c. Current test deployment: Netlify (website) + Azure (API)
+
+| Piece | Where |
+|---|---|
+| Website | Netlify site `iehappynews` → https://iehappynews.netlify.app, built from branch `feature/initial-build` using [`netlify.toml`](netlify.toml) |
+| API | Azure App Service `iehappynews-api` (Linux, .NET 10) on plan `tradealgo-plan`, resource group `TradeAlgoResource` |
+| Database | Azure SQL `tradealgo-sql8892` / database `iehappynews`, contained login `iehappynews_app` (read/write only) |
+
+* Netlify serves the Angular app client-side (`index.csr.html`) and proxies `/api/*`, `/media/*`, `/sitemap.xml` and
+  `/robots.txt` to the API, so the browser sees a single origin. (Server-side rendering is only used on IIS/Azure Node hosting.)
+* API settings live in *App Service → Configuration*: connection string `DefaultConnection`, `Setup__Token`,
+  `Analytics__HashSecret`, `Storage__UploadsPath=/home/data/iehappynews/uploads`,
+  `DataProtection__KeysPath=/home/data/iehappynews/keys`, `ForwardedHeaders__TrustAllProxies=true` (needed behind
+  Netlify + App Service so visitor IPs, rate limits and analytics work), `Https__Redirect=false` (App Service *HTTPS only* is on),
+  `Seed__ExtraDomains__0/1` = the Netlify and azurewebsites hostnames.
+* Redeploy the API: `dotnet publish src/IEHappyNews.Api -c Release -o ../publish/api`, zip the **contents** with forward-slash
+  paths (PowerShell `Compress-Archive` writes backslashes, which Linux App Service rejects), then
+  `az webapp deploy -g TradeAlgoResource -n iehappynews-api --src-path api.zip --type zip`.
+* Schema changes: run the regenerated `database/IEHappyNews_schema.sql` against `iehappynews` with an admin login
+  (the app login cannot change the schema; `Database__ApplyMigrationsOnStartup=false`).
+
 ## 4. First start in production
 
 1. Deploy with `Setup__Token` set to a long random value.

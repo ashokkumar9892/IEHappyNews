@@ -27,3 +27,6 @@ dist/
 frontend/e2e/.results/
 frontend/e2e/.auth/
 playwright-report/
+
+# Local publish output
+publish/
