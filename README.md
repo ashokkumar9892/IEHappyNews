@@ -60,4 +60,4 @@ production. Editors can remove all demo stories from *Website Settings → Demo 
 
 * Production hosting, DNS and TLS are not configured — they need hosting credentials and approval (see DEPLOYMENT.md).
 * The Content-Security-Policy allows inline scripts because Angular's hydration/event-replay uses a small inline script.
-* No email notifications (e.g. "new submission") — out of scope for this phase.
+* Email (new-submission alerts, forgotten passwords) stays off until the `Email__*` settings are filled in (see DEPLOYMENT.md).

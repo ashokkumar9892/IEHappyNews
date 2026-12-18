@@ -7,7 +7,9 @@ public record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSize, int
 // ---------- Auth ----------
 public record LoginRequest(string? Email, string? Password, bool RememberMe);
 public record SetupRequest(string? SetupToken, string? Email, string? Password, string? DisplayName);
-public record SetupStatusDto(bool SetupRequired);
+public record SetupStatusDto(bool SetupRequired, bool PasswordResetAvailable);
+public record ForgotPasswordRequest(string? Email);
+public record ResetPasswordWithCodeRequest(string? Email, string? Code, string? NewPassword);
 public record CurrentUserDto(string UserId, string Email, string DisplayName, string Role, string SiteName, int SiteId);
 public record ChangePasswordRequest(string? CurrentPassword, string? NewPassword);
 

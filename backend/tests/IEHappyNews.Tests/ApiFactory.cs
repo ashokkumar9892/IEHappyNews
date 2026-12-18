@@ -2,10 +2,13 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Collections.Concurrent;
 using IEHappyNews.Infrastructure.Provisioning;
+using IEHappyNews.Infrastructure.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Mvc.Testing.Handlers;
+using Microsoft.AspNetCore.TestHost;
 using IEHappyNews.Infrastructure.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -28,6 +31,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
+    /// <summary>Captures outgoing email instead of sending it.</summary>
+    public FakeEmailSender Mail { get; } = new();
+
     private readonly string connectionString = Environment.GetEnvironmentVariable("IEHN_TEST_CONNECTION")
         ?? "Server=localhost;Database=IEHappyNews_Tests;Trusted_Connection=True;TrustServerCertificate=True";
 
@@ -44,6 +50,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         ["Seed__ExtraDomains__1"] = "127.0.0.1",
         ["Analytics__HashSecret"] = "integration-test-hash-secret-value",
         ["Https__Redirect"] = "false",
+        ["RateLimits__LoginPerMinute"] = "100",
+        ["RateLimits__PasswordResetPerMinute"] = "100",
+        ["RateLimits__SubmissionsPer10Minutes"] = "100",
         ["Storage__UploadsPath"] = Path.Combine(Path.GetTempPath(), "iehn-tests-media")
     };
 
@@ -51,6 +60,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         builder.UseEnvironment("Development");
         foreach (var (k, v) in TestSettings()) builder.UseSetting(k.Replace("__", ":"), v);
+        builder.ConfigureTestServices(s => s.AddSingleton<IEmailSender>(Mail));
     }
 
     public async Task InitializeAsync()
@@ -128,6 +138,34 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             var token = cookies.GetCookies(request.RequestUri!)["XSRF-TOKEN"]?.Value;
             if (token is not null) request.Headers.TryAddWithoutValidation("X-XSRF-TOKEN", token);
             return base.SendAsync(request, ct);
+        }
+    }
+}
+
+public sealed class FakeEmailSender : IEmailSender
+{
+    public sealed record Mail(string To, string Subject, string Body);
+    private readonly ConcurrentQueue<Mail> sent = new();
+
+    public bool IsConfigured { get; set; } = true;
+    /// <summary>Simulates a mail server that is down.</summary>
+    public bool Fail { get; set; }
+
+    public Task SendAsync(string toAddress, string fromName, string subject, string body, CancellationToken ct)
+    {
+        if (Fail) throw new InvalidOperationException("mail server is down");
+        sent.Enqueue(new(toAddress, subject, body));
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Email is sent in the background, so wait briefly for it to arrive.</summary>
+    public async Task<Mail?> WaitAsync(Func<Mail, bool> match, int milliseconds = 5000)
+    {
+        for (var waited = 0; ; waited += 50)
+        {
+            if (sent.FirstOrDefault(match) is { } m) return m;
+            if (waited >= milliseconds) return null;
+            await Task.Delay(50);
         }
     }
 }

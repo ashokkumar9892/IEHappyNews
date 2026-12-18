@@ -19,6 +19,7 @@ public class SubmissionService(
     VisitorHasher hasher,
     SiteTimeService time,
     IDataProtectionProvider dataProtection,
+    SubmissionAlertService alerts,
     ILogger<SubmissionService> logger)
 {
     public const string ThankYouMessage = "Thank you for sharing some good news! Our editor will review your submission before publication.";
@@ -73,7 +74,7 @@ public class SubmissionService(
             return new PublicSubmissionResult(false, "Thank you! Another reader has already shared that story, and it is waiting for our editor's review.");
 
         var name = TextHelpers.CleanText(r.ContributorName, 100);
-        db.StorySubmissions.Add(new StorySubmission
+        var submission = new StorySubmission
         {
             OriginalUrl = UrlNormalizer.Clean(uri!.AbsoluteUri),
             NormalizedUrl = normalized,
@@ -83,8 +84,10 @@ public class SubmissionService(
             Comments = TextHelpers.CleanText(r.Comments, 2000),
             Status = SubmissionStatus.Pending,
             SubmitterHash = submitter
-        });
+        };
+        db.StorySubmissions.Add(submission);
         await db.SaveChangesAsync();
+        alerts.QueueAlert(submission.SubmissionId);
         return new PublicSubmissionResult(true, ThankYouMessage);
     }
 

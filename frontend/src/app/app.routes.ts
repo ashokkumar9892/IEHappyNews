@@ -14,6 +14,11 @@ export const routes: Routes = [
     title: 'First-Time Setup — The Wire Room'
   },
   {
+    path: 'wire-room/forgot-password',
+    loadComponent: () => import('./admin/forgot-password-page').then(m => m.ForgotPasswordPage),
+    title: 'Forgot Password — The Wire Room'
+  },
+  {
     path: 'wire-room',
     canActivate: [wireRoomGuard],
     loadComponent: () => import('./admin/admin-layout').then(m => m.AdminLayout),

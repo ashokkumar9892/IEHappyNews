@@ -69,7 +69,9 @@ export class AdminApi {
   // Auth
   csrf() { return firstValueFrom(this.http.get<void>('/api/auth/csrf')); }
   me() { return firstValueFrom(this.http.get<CurrentUser>('/api/auth/me')); }
-  setupStatus() { return this.get<{ setupRequired: boolean }>('/api/auth/setup-status'); }
+  setupStatus() { return this.get<{ setupRequired: boolean; passwordResetAvailable?: boolean }>('/api/auth/setup-status'); }
+  forgotPassword(email: string) { return this.post<void>('/api/auth/forgot-password', { email }); }
+  resetPassword(body: { email: string; code: string; newPassword: string }) { return this.post<void>('/api/auth/reset-password', body); }
   setup(body: { setupToken: string; email: string; password: string; displayName: string }) { return this.post<CurrentUser>('/api/auth/setup', body); }
   login(body: { email: string; password: string; rememberMe: boolean }) { return this.post<CurrentUser>('/api/auth/login', body); }
   logout() { return this.post<void>('/api/auth/logout'); }

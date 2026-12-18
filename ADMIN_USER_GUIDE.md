@@ -55,6 +55,7 @@ Set the destination web address, the width (1, 2 or 3 columns), and optional sta
 ## Reader submissions
 
 **Submissions** lists links readers sent through *Submit a Happy News Story*. Nothing is published automatically.
+If email is set up, all administrators and editors get an email for each new submission.
 Open the link (it opens safely in a new tab), check it is real, positive, local and free to read, then:
 
 * **Publish as Story** — tidy the headline, source and category first; it goes straight onto the site.
@@ -78,3 +79,5 @@ before launch.
 
 Add editors with a temporary password, change roles (*Admin* or *Editor*), deactivate accounts, or set a new password.
 Everyone can change their own password from the left-hand menu. After 5 wrong passwords an account is locked for 15 minutes.
+If email is set up, *Forgot your password?* on the sign-in page emails a code for choosing a new password, which also unlocks
+the account.

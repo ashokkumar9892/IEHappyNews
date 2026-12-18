@@ -48,6 +48,12 @@ public static class DependencyInjection
         services.AddScoped<SiteProvisioner>();
         services.AddScoped<DbInitializer>();
         services.AddHostedService<AutoArchiveBackgroundService>();
+
+        services.AddSingleton<IEmailSender, SmtpEmailSender>();
+        services.AddSingleton<BackgroundEmailQueue>();
+        services.AddHostedService<EmailBackgroundService>();
+        services.AddScoped<SubmissionAlertService>();
+        services.AddScoped<PasswordResetService>();
         return services;
     }
 }

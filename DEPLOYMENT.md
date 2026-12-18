@@ -37,6 +37,9 @@ npm run build              # output: dist/frontend/{browser,server}
 | Uploads folder | `Storage__UploadsPath` | outside the web root; the app pool needs modify rights |
 | Data-protection keys | `DataProtection__KeysPath` | persistent folder (cookies/CSRF survive restarts); back it up |
 | Trusted proxies | `ForwardedHeaders__KnownProxies__0` | IP of the Web server if it is not on the same machine |
+| Email server | `Email__Host`, `Email__Port` | any SMTP provider; port `587` (STARTTLS, default) or `465` |
+| Email sign-in | `Email__Username`, `Email__Password` | from the provider; use an app password or API key, never a personal password |
+| Email sender | `Email__From` | an address the provider allows you to send from |
 | HTTPS redirect | `Https__Redirect` | `true` unless TLS terminates in front |
 | Demo content | `Seed__DemoContent` | **must be `false`** in production |
 | Environment | `ASPNETCORE_ENVIRONMENT` | `Production` |
@@ -116,7 +119,17 @@ See [`frontend/.env.example`](frontend/.env.example).
 3. Remove `Setup__Token` (setup is disabled anyway once an admin exists).
 4. Fill in *Website Settings*, add real stories, design the homepage, publish.
 
-## 5. Health and logs
+## 5. Email
+
+Email is optional. With `Email__Host` and `Email__From` set (restart the API afterwards):
+
+* every active administrator and editor is emailed when a reader submits a story;
+* the sign-in page shows *Forgot your password?*, which emails a one-time code (15 minutes, one use, five attempts).
+
+Without them both features stay off and everything else works as before. Failed emails never block a reader; they are
+written to the API log. No database change is needed: codes are stored hashed in the existing `AspNetUserTokens` table.
+
+## 6. Health and logs
 
 * `GET /api/health` → `{"status":"ok","time":"..."}` (no database or version details).
 * API logs: Serilog to console and `logs/iehappynews-YYYYMMDD.log` (rolling daily) — no passwords, tokens or IPs are logged.

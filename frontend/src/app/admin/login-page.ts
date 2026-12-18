@@ -29,6 +29,9 @@ import { AuthService } from '../core/auth.service';
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="remember" [(ngModel)]="remember" /> Keep me signed in on this computer</label>
         @if (error()) { <div class="wr-alert wr-alert-err" role="alert">{{ error() }}</div> }
         <button class="wr-btn wr-btn-primary w-full py-2.5" type="submit" [disabled]="busy()">{{ busy() ? 'Signing in…' : 'Sign In' }}</button>
+        @if (canReset()) {
+          <p class="text-center text-sm"><a class="wr-btn-link" routerLink="/wire-room/forgot-password">Forgot your password?</a></p>
+        }
       </form>
       <p class="mt-4 text-center text-sm"><a class="wr-btn-link" href="/">← Back to the newspaper</a></p>
     </div>
@@ -44,9 +47,14 @@ export class LoginPage {
   readonly busy = signal(false);
   readonly error = signal('');
   readonly setupRequired = signal(false);
+  /** Shown only when the server has email settings, because the reset code is sent by email. */
+  readonly canReset = signal(false);
 
   constructor() {
-    inject(AdminApi).setupStatus().then(s => this.setupRequired.set(s.setupRequired)).catch(() => { });
+    inject(AdminApi).setupStatus().then(s => {
+      this.setupRequired.set(s.setupRequired);
+      this.canReset.set(!s.setupRequired && !!s.passwordResetAvailable);
+    }).catch(() => { });
     this.auth.check().then(u => { if (u) this.router.navigateByUrl('/wire-room'); });
   }
 

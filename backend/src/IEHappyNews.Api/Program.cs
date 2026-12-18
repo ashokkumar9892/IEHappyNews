@@ -95,6 +95,8 @@ try
         };
         o.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(ClientKey(ctx),
             _ => new FixedWindowRateLimiterOptions { PermitLimit = config.GetValue("RateLimits:LoginPerMinute", 10), Window = TimeSpan.FromMinutes(1) }));
+        o.AddPolicy("passwordReset", ctx => RateLimitPartition.GetFixedWindowLimiter(ClientKey(ctx),
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = config.GetValue("RateLimits:PasswordResetPerMinute", 6), Window = TimeSpan.FromMinutes(1) }));
         o.AddPolicy("submission", ctx => RateLimitPartition.GetFixedWindowLimiter(ClientKey(ctx),
             _ => new FixedWindowRateLimiterOptions { PermitLimit = config.GetValue("RateLimits:SubmissionsPer10Minutes", 6), Window = TimeSpan.FromMinutes(10) }));
         o.AddPolicy("tracking", ctx => RateLimitPartition.GetFixedWindowLimiter(ClientKey(ctx),
