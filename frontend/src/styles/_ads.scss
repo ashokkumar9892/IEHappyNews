@@ -3,6 +3,9 @@
 // ===================================================================
 
 .np-ad-wrap {
+  // Wide ads adapt to the column they are printed in, not to the browser window:
+  // section pages place them in a narrow newspaper column even on large screens.
+  container: np-ad / inline-size;
   padding: .9rem 0;
   > .np-ad-label {
     display: block;
@@ -170,7 +173,7 @@
     .ad__ribbon { margin: 0; writing-mode: vertical-rl; transform: rotate(180deg); padding: .7rem .25rem; }
     .ad__headline { font-size: 1.8rem; }
     .ad__right { text-align: center; }
-    @media (max-width: 700px) { grid-template-columns: 1fr; text-align: center; .ad__ribbon { writing-mode: horizontal-tb; transform: none; } }
+    @container np-ad (max-width: 480px) { grid-template-columns: 1fr; text-align: center; .ad__ribbon { writing-mode: horizontal-tb; transform: none; } }
   }
 }
 
@@ -186,10 +189,10 @@
     grid-template-columns: 1.3fr 1fr;
     gap: 1.5rem;
     align-items: center;
-    @media (max-width: 800px) { grid-template-columns: 1fr; gap: .4rem; }
+    @container np-ad (max-width: 620px) { grid-template-columns: 1fr; gap: .4rem; }
   }
-  .ad__headline { font-size: clamp(1.7rem, 3.6vw, 2.7rem); text-transform: uppercase; letter-spacing: -.01em; }
-  .ad__right { border-left: 1px solid var(--rule); padding-left: 1.5rem; @media (max-width: 800px) { border-left: 0; padding-left: 0; } }
+  .ad__headline { font-size: clamp(1.6rem, 3.75cqi, 2.7rem); text-transform: uppercase; letter-spacing: -.01em; }
+  .ad__right { border-left: 1px solid var(--rule); padding-left: 1.5rem; @container np-ad (max-width: 620px) { border-left: 0; padding-left: 0; } }
 }
 
 // --- Uploaded image ---

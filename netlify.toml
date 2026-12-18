@@ -36,11 +36,79 @@
   status = 200
   force  = true
 
-# ---- Single-page app: every other path loads the Angular app ----
+# ---- Single-page app: known pages load the Angular app ----
+# Keep this list in step with frontend/src/app/app.routes.ts. A page missing here still opens,
+# but is reported to search engines as "not found".
+[[redirects]]
+  from   = "/"
+  to     = "/index.csr.html"
+  status = 200
+
+[[redirects]]
+  from   = "/section/:slug"
+  to     = "/index.csr.html"
+  status = 200
+
+[[redirects]]
+  from   = "/category/:slug"
+  to     = "/index.csr.html"
+  status = 200
+
+[[redirects]]
+  from   = "/latest"
+  to     = "/index.csr.html"
+  status = 200
+
+[[redirects]]
+  from   = "/back-issues"
+  to     = "/index.csr.html"
+  status = 200
+
+[[redirects]]
+  from   = "/submit-story"
+  to     = "/index.csr.html"
+  status = 200
+
+[[redirects]]
+  from   = "/about"
+  to     = "/index.csr.html"
+  status = 200
+
+[[redirects]]
+  from   = "/contact"
+  to     = "/index.csr.html"
+  status = 200
+
+[[redirects]]
+  from   = "/privacy"
+  to     = "/index.csr.html"
+  status = 200
+
+[[redirects]]
+  from   = "/terms"
+  to     = "/index.csr.html"
+  status = 200
+
+[[redirects]]
+  from   = "/advertise"
+  to     = "/index.csr.html"
+  status = 200
+
+[[redirects]]
+  from   = "/wire-room"
+  to     = "/index.csr.html"
+  status = 200
+
+[[redirects]]
+  from   = "/wire-room/*"
+  to     = "/index.csr.html"
+  status = 200
+
+# Anything else shows the "Stop the Presses!" page with a real 404 status.
 [[redirects]]
   from   = "/*"
   to     = "/index.csr.html"
-  status = 200
+  status = 404
 
 [[headers]]
   for = "/*"

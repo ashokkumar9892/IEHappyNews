@@ -92,7 +92,7 @@ See [`frontend/.env.example`](frontend/.env.example).
 
 | Piece | Where |
 |---|---|
-| Website | Netlify site `iehappynews` → https://iehappynews.netlify.app, built from branch `feature/initial-build` using [`netlify.toml`](netlify.toml) |
+| Website | Netlify site `iehappynews` → https://iehappynews.netlify.app, built from branch `main` using [`netlify.toml`](netlify.toml) |
 | API | Azure App Service `iehappynews-api` (Linux, .NET 10) on plan `tradealgo-plan`, resource group `TradeAlgoResource` |
 | Database | Azure SQL `tradealgo-sql8892` / database `iehappynews`, contained login `iehappynews_app` (read/write only) |
 

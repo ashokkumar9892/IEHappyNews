@@ -68,7 +68,9 @@ export class SeoService {
     const description = (input.description || site?.seo.description || '').slice(0, 300);
     const base = site?.canonicalBaseUrl ?? '';
     const canonical = base + (input.path || '/');
-    const image = input.image ?? site?.seo.ogImage ?? null;
+    // Social networks do not display SVG previews, so an SVG falls back to the site's default image.
+    const pageImage = input.image && !/\.svg(\?|$)/i.test(input.image) ? input.image : null;
+    const image = pageImage ?? site?.seo.ogImage ?? null;
     const absImage = image ? (image.startsWith('http') ? image : base + image) : null;
 
     this.title.setTitle(fullTitle);
