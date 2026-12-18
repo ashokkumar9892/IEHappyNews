@@ -13,12 +13,25 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Serilog;
 
 Log.Logger = new LoggerConfiguration().WriteTo.Console().CreateBootstrapLogger();
 
 try
 {
+    // ---- Command line: copy this application's data into its own schema in a shared database, then exit ----
+    // Run it through database/move-to-shared-database.ps1, which asks for the passwords and passes them in environment variables.
+    if (args.Length > 0 && args[0] == "move-to-shared-database")
+    {
+        static string Need(string name) => Environment.GetEnvironmentVariable(name) is { Length: > 0 } v ? v : throw new InvalidOperationException($"{name} is not set.");
+        var moved = await SharedDatabaseMover.MoveAsync(Need("IEHN_MOVE_SOURCE"), Need("IEHN_MOVE_TARGET"), Need("IEHN_MOVE_SCHEMA"),
+            Environment.GetEnvironmentVariable("IEHN_MOVE_APP_USER"), Environment.GetEnvironmentVariable("IEHN_MOVE_APP_PASSWORD"));
+        foreach (var (table, rows) in moved.Tables) Console.WriteLine($"  {table,-28}{rows,8} rows");
+        Console.WriteLine($"Done: {moved.Tables.Count} tables, {moved.Tables.Sum(t => t.Rows)} rows copied and checked.");
+        return 0;
+    }
+
     var builder = WebApplication.CreateBuilder(args);
     builder.Host.UseSerilog((ctx, services, cfg) => cfg
         .ReadFrom.Configuration(ctx.Configuration)
@@ -140,6 +153,14 @@ try
     if (args.Length > 0 && args[0] == "provision-site")
     {
         await ProvisionSiteCommand(app, args);
+        return 0;
+    }
+
+    // ---- Command line: print the CREATE script for the current model and Database:Schema, then exit ----
+    if (args.Length > 0 && args[0] == "print-create-script")
+    {
+        using var scriptScope = app.Services.CreateScope();
+        Console.WriteLine(scriptScope.ServiceProvider.GetRequiredService<AppDbContext>().Database.GenerateCreateScript());
         return 0;
     }
 

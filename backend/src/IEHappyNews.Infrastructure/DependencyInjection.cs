@@ -18,6 +18,7 @@ public static class DependencyInjection
     {
         var cs = config.GetConnectionString("DefaultConnection")
                  ?? throw new InvalidOperationException("ConnectionStrings:DefaultConnection is not configured.");
+        services.AddSingleton(new DatabaseSchema(config["Database:Schema"]));
         services.AddDbContext<AppDbContext>(o => o.UseSqlServer(cs, sql => sql.CommandTimeout(60)));
 
         services.AddMemoryCache();
@@ -75,12 +76,15 @@ public class SiteResolver(AppDbContext db, IMemoryCache cache)
     }
 }
 
-public class DbInitializer(AppDbContext db, TenantContext tenant, SiteProvisioner provisioner, SetupTokenProvider setupToken, IConfiguration config, ILogger<DbInitializer> logger)
+public class DbInitializer(AppDbContext db, TenantContext tenant, SiteProvisioner provisioner, SetupTokenProvider setupToken, DatabaseSchema schema, IConfiguration config, ILogger<DbInitializer> logger)
 {
     public async Task InitializeAsync()
     {
         if (config.GetValue("Database:ApplyMigrationsOnStartup", true))
         {
+            // Migrations are written for dbo. In a shared database they would touch the other application's tables.
+            if (schema.Name != null)
+                throw new InvalidOperationException("Database:Schema is set, so Database:ApplyMigrationsOnStartup must be false. Create the tables with database/move-to-shared-database.ps1.");
             logger.LogInformation("Applying database migrations...");
             await db.Database.MigrateAsync();
         }

@@ -31,6 +31,7 @@ npm run build              # output: dist/frontend/{browser,server}
 | Setting | Env var | Notes |
 |---|---|---|
 | Connection string | `ConnectionStrings__DefaultConnection` | least-privilege login (see DATABASE_SETUP.md) |
+| Table schema | `Database__Schema` | only when sharing a database with another application (see *Sharing a database*); empty = `dbo` |
 | Migrate on start | `Database__ApplyMigrationsOnStartup` | `false` when a DBA runs the SQL script |
 | Setup token | `Setup__Token` | long random value used once to create the first admin; remove afterwards |
 | Analytics hash key | `Analytics__HashSecret` | long random value; keep stable (changing it resets visitor estimates) |
@@ -111,6 +112,23 @@ See [`frontend/.env.example`](frontend/.env.example).
   `az webapp deploy -g TradeAlgoResource -n iehappynews-api --src-path api.zip --type zip`.
 * Schema changes: run the regenerated `database/IEHappyNews_schema.sql` against `iehappynews` with an admin login
   (the app login cannot change the schema; `Database__ApplyMigrationsOnStartup=false`).
+
+### Sharing a database with another application
+
+The newspaper can keep its tables in its own schema (`iehn`) inside another application's database, for example `ceustampsdb`.
+
+1. Deploy an API version that supports `Database__Schema` and check the site still works.
+2. Run `.\database\move-to-shared-database.ps1` from a computer the SQL server firewall allows. It creates the schema, copies
+   and checks every row, and creates a login that can use only that schema. One transaction: if it fails, nothing is changed.
+3. In *App Service → Environment variables*, save both together: `Database__Schema=iehn`, and the `DefaultConnection`
+   connection string changed to the shared database with the new login's password.
+   `Database__ApplyMigrationsOnStartup` must stay `false`.
+4. Check the site, then remove the old database when you are sure. To go back, restore the two old settings.
+
+Anything readers do between steps 2 and 3 stays in the old database, so do them one after the other.
+Both applications then share one size limit, one performance limit and one set of backups: restoring the database
+restores both. Migrations only support `dbo`, so future schema changes must be applied to `iehn` by hand
+(`print-create-script` prints the current model).
 
 ## 4. First start in production
 

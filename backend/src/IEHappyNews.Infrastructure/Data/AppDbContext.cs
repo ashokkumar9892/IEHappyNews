@@ -10,7 +10,27 @@ namespace IEHappyNews.Infrastructure.Data;
 /// Application database. Every site-owned entity is filtered by the current site (tenant),
 /// so one website can never read or modify another website's data through normal queries.
 /// </summary>
-public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext? tenant = null)
+/// <summary>
+/// The database schema that holds this application's tables (setting Database:Schema; empty = dbo).
+/// A separate schema lets the newspaper share a database with another application without its tables mixing with theirs.
+/// </summary>
+public sealed partial class DatabaseSchema
+{
+    public string? Name { get; }
+
+    public DatabaseSchema(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return;
+        name = name.Trim();
+        if (!ValidName().IsMatch(name)) throw new InvalidOperationException("Database:Schema may contain only letters, digits and underscores, and must start with a letter.");
+        Name = name;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex("^[A-Za-z][A-Za-z0-9_]{0,62}$")]
+    private static partial System.Text.RegularExpressions.Regex ValidName();
+}
+
+public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext? tenant = null, DatabaseSchema? schema = null)
     : IdentityDbContext<ApplicationUser>(options)
 {
     /// <summary>SiteId used by global query filters. 0 (matches nothing) when no site is resolved.</summary>
@@ -55,6 +75,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
+        if (schema?.Name is { } schemaName) b.HasDefaultSchema(schemaName);
 
         b.Entity<ApplicationUser>(e =>
         {
