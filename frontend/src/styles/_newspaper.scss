@@ -389,7 +389,18 @@ $desktop: 1024px;
 
 // ---------- Photographs ----------
 // Photos in featured/standard stories stay modest so the page reads like a newspaper, not a gallery.
-.story:not(.story--ExtraLarge) .np-photo img { max-height: 280px; }
+// Single-column stories: keep photos short. (At 16:10 a column-wide image is
+// ~230px, so this never crops there.)
+.story:not(.story--ExtraLarge):not(.story--wide) .np-photo img { max-height: 280px; }
+// Two-column stories: a full-width 16:10 image would be ~490px tall, and capping
+// its height cropped the illustration. Show it whole at ~56% width instead,
+// with the headline and deck set beside it, newspaper-style.
+.story--wide:not(.story--lead-photo) {
+  display: flow-root;
+  @media (min-width: $tablet + 1) {
+    .np-photo { float: left; width: 56%; margin: .25rem 1.35rem .5rem 0; }
+  }
+}
 .np-photo {
   position: relative;
   margin: .2rem 0 .55rem;
@@ -430,9 +441,20 @@ $desktop: 1024px;
   column-rule: 1px solid var(--rule);
   @media (max-width: $desktop - 1) { column-count: 2; }
   @media (max-width: $tablet) { column-count: 1; }
-  > * { break-inside: avoid; }
-  > .story { border-bottom: 1px solid var(--rule-soft); }
+  // Children are <np-story>/<np-ad> custom elements, which are inline by default:
+  // inline boxes ignore break-inside, padding and borders, so stories split
+  // across columns and ran into each other. Block them and keep each whole.
+  > * {
+    display: block;
+    break-inside: avoid;
+    -webkit-column-break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  > * + * { margin-top: .35rem; }
+  > .story { padding: .85rem 0 1rem; border-bottom: 1px solid var(--rule); }
+  > .story:first-child { padding-top: .2rem; }
 }
+np-story, np-ad { display: block; }
 .np-brief {
   break-inside: avoid;
   padding: .5rem 0;
@@ -494,7 +516,9 @@ $desktop: 1024px;
 .np-select { appearance: auto; }
 .np-textarea { min-height: 6rem; resize: vertical; border: 1px solid var(--ink); padding: .55rem; }
 .np-checkbox { display: flex; gap: .6rem; align-items: flex-start; font-size: .92rem; input { margin-top: .3rem; width: 1.1rem; height: 1.1rem; accent-color: var(--accent); } }
-.np-button {
+// `a.np-button` outranks the page-wide `a { color: inherit }`, which otherwise
+// painted link-buttons ink-on-ink (Contact, Advertise, 404).
+.np-button, a.np-button {
   display: inline-block;
   padding: .75rem 1.6rem;
   border: 2px solid var(--ink);
@@ -623,7 +647,7 @@ $desktop: 1024px;
   color: var(--brown);
 }
 
-.np-ornament {
+.np-ornament, .np-article .np-ornament {
   text-align: center;
   font-size: 1.1rem;
   letter-spacing: .6em;

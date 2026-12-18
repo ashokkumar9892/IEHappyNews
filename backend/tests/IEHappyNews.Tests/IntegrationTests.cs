@@ -330,9 +330,18 @@ public class TrackingAndAdTests(ApiFactory f)
         Assert.Equal(before, after);
 
         var ads = await (await admin.GetAsync("/api/admin/advertisements")).JsonAsync();
-        var running = ads.EnumerateArray().First(a => a.GetProperty("status").GetString() == "Running");
+        var running = ads.EnumerateArray().First(a => a.GetProperty("status").GetString() == "Running"
+            && !a.GetProperty("destinationUrl").GetString()!.Contains("iehappynews.com"));
         var click = await f.CreateSession().GetAsync($"/api/redirect/advertisement/{running.GetProperty("advertisementId").GetInt32()}");
         Assert.Equal(running.GetProperty("destinationUrl").GetString(), click.Headers.Location!.ToString());
+
+        // House ads that point at one of the site's own domains go to that page on the
+        // visitor's current host, so they work before the primary domain is live.
+        var house = ads.EnumerateArray().First(a => a.GetProperty("status").GetString() == "Running"
+            && a.GetProperty("destinationUrl").GetString() == "https://iehappynews.com/submit-story");
+        var houseClick = await f.CreateSession().GetAsync($"/api/redirect/advertisement/{house.GetProperty("advertisementId").GetInt32()}");
+        Assert.Equal(HttpStatusCode.Redirect, houseClick.StatusCode);
+        Assert.Equal("/submit-story", houseClick.Headers.Location!.ToString());
 
         var bad = await admin.PostAsJsonAsync("/api/admin/advertisements", new
         {

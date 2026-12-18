@@ -1,9 +1,12 @@
 using IEHappyNews.Api.Infrastructure;
+using IEHappyNews.Core;
 using IEHappyNews.Core.Dtos;
+using IEHappyNews.Infrastructure.Data;
 using IEHappyNews.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
 
 namespace IEHappyNews.Api.Controllers;
 
@@ -59,7 +62,7 @@ public class PublicController(PublicContentService content, LayoutService layout
 }
 
 [ApiController]
-public class TrackingController(AnalyticsService analytics) : ControllerBase
+public class TrackingController(AnalyticsService analytics, AppDbContext db, ITenantContext tenant) : ControllerBase
 {
     [HttpPost("api/track/pageview")]
     [EnableRateLimiting("tracking")]
@@ -82,22 +85,34 @@ public class TrackingController(AnalyticsService analytics) : ControllerBase
     public async Task<IActionResult> Story(int id)
     {
         var url = await analytics.StoryRedirectAsync(id, HttpContext.Traffic());
-        return RedirectOut(url);
+        return await RedirectOutAsync(url);
     }
 
     [HttpGet("api/redirect/advertisement/{id:int}")]
     public async Task<IActionResult> Advertisement(int id)
     {
         var url = await analytics.AdRedirectAsync(id, HttpContext.Traffic());
-        return RedirectOut(url);
+        return await RedirectOutAsync(url);
     }
 
-    private IActionResult RedirectOut(string? url)
+    private async Task<IActionResult> RedirectOutAsync(string? url)
     {
         Response.Headers.CacheControl = "no-store";
         Response.Headers["X-Robots-Tag"] = "noindex";
         if (url is null || !Uri.TryCreate(url, UriKind.Absolute, out var u) || (u.Scheme != Uri.UriSchemeHttps && u.Scheme != Uri.UriSchemeHttp))
             return Redirect("/");
+
+        // A destination on one of this site's own domains (house ads such as
+        // "Submit a Happy News Story") is sent to the same page on whatever host the
+        // visitor is using, so it keeps working before the primary domain is live and
+        // on staging or preview hosts. Only the stored record's path is used.
+        if (tenant.SiteId is int siteId)
+        {
+            var host = u.IdnHost.ToLowerInvariant();
+            var ownDomain = await db.SiteDomains.AsNoTracking().AnyAsync(d => d.SiteId == siteId && d.Hostname == host);
+            var local = u.PathAndQuery + u.Fragment;
+            if (ownDomain && Url.IsLocalUrl(local)) return LocalRedirect(local);
+        }
         return Redirect(u.AbsoluteUri);
     }
 }
