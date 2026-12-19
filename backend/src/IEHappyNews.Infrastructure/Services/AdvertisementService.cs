@@ -176,7 +176,7 @@ public class MediaService(AppDbContext db, IFileStorage storage, ICurrentUser us
         return ToDto(media);
     }
 
-    private static string SafeName(string? name)
+    internal static string SafeName(string? name)
     {
         var n = Path.GetFileName(name ?? "image");
         n = new string(n.Where(c => char.IsLetterOrDigit(c) || c is '.' or '-' or '_' or ' ').ToArray());
@@ -187,14 +187,15 @@ public class MediaService(AppDbContext db, IFileStorage storage, ICurrentUser us
         new(m.MediaFileId, m.PublicPath, m.OriginalFileName, m.ContentType, m.SizeBytes, m.Width, m.Height, m.CreatedDate);
 
     public async Task<IReadOnlyList<MediaFileDto>> ListAsync() =>
-        (await db.MediaFiles.AsNoTracking().Where(m => !m.IsDeleted).OrderByDescending(m => m.CreatedDate).Take(200).ToListAsync())
+        (await db.MediaFiles.AsNoTracking().Where(m => !m.IsDeleted && (m.Purpose == null || !m.Purpose.StartsWith(MediaFile.SubmissionPurposePrefix))).OrderByDescending(m => m.CreatedDate).Take(200).ToListAsync())
         .Select(ToDto).ToList();
 
-    /// <summary>Opens a media file for the current site only.</summary>
+    /// <summary>Opens a public media file for the current site only. Readers' attachments are private and are never found here.</summary>
     public async Task<(Stream Stream, string ContentType)?> OpenAsync(string storedFileName)
     {
         if (storedFileName.Length > 100 || storedFileName.Contains('/') || storedFileName.Contains('\\') || storedFileName.Contains("..")) return null;
-        var m = await db.MediaFiles.AsNoTracking().FirstOrDefaultAsync(x => x.StoredFileName == storedFileName && !x.IsDeleted);
+        var m = await db.MediaFiles.AsNoTracking().FirstOrDefaultAsync(x => x.StoredFileName == storedFileName && !x.IsDeleted
+            && (x.Purpose == null || !x.Purpose.StartsWith(MediaFile.SubmissionPurposePrefix)));
         if (m is null) return null;
         var stream = storage.OpenRead(m.SiteId, m.StoredFileName);
         return stream is null ? null : (stream, m.ContentType);

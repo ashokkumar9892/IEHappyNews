@@ -61,6 +61,14 @@ Open the link (it opens safely in a new tab), check it is real, positive, local 
 * **Publish as Story** — tidy the headline, source and category first; it goes straight onto the site.
 * **Approve (publish later)**, **Reject**, or **Mark as spam**. Internal notes are never shown publicly.
 
+Readers can attach up to three files (8 MB each): photos, or a manuscript as PDF, Word (.docx) or text. If they attach their
+own work, they do not need a link. Attachments are private: only signed-in administrators and editors can see them.
+
+* Photos appear in the submission. Tick **Print this photo with the story** to use one when you publish.
+* Manuscripts are downloaded. Files are not virus-checked, so open them with care. **Delete file** removes one for good.
+* Every headline links to a web page. To publish a reader's own story, put the full text online first and paste its address
+  in **Article link**.
+
 ## Analytics
 
 Choose a date range (today, yesterday, last 7 or 30 days, this or last month, or custom). You will see estimated

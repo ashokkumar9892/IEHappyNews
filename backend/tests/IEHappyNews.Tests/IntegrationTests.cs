@@ -381,7 +381,7 @@ public class TrackingAndAdTests(ApiFactory f)
     }
 
     /// <summary>A valid 64×64 PNG (dimensions within the allowed range).</summary>
-    private static byte[] BigPng()
+    internal static byte[] BigPng()
     {
         var png = new List<byte>();
         png.AddRange([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);

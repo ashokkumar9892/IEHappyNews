@@ -109,8 +109,9 @@ export interface Submission {
   submissionId: number; originalUrl: string; sourceHost: string; suggestedHeadline: string | null; contributorName: string | null; allowNameDisplay: boolean;
   comments: string | null; status: SubmissionStatus; adminNotes: string | null; editedHeadline: string | null; newsSource: string | null;
   categoryId: number | null; countyId: number | null; cityId: number | null; reviewedBy: string | null; reviewedDate: string | null;
-  storyId: number | null; createdDate: string; duplicate: DuplicateCheck;
+  storyId: number | null; createdDate: string; duplicate: DuplicateCheck; attachments: SubmissionAttachment[];
 }
+export interface SubmissionAttachment { id: number; fileName: string; isImage: boolean; sizeBytes: number; width: number; height: number; url: string; }
 export interface SubmissionCounts { pending: number; approved: number; rejected: number; spam: number; published: number; }
 
 export interface LayoutItemEditor {

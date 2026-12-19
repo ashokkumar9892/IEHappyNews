@@ -113,6 +113,13 @@ See [`frontend/.env.example`](frontend/.env.example).
 * Schema changes: run the regenerated `database/IEHappyNews_schema.sql` against `iehappynews` with an admin login
   (the app login cannot change the schema; `Database__ApplyMigrationsOnStartup=false`).
 
+* **Check before the next API deployment:** `Storage__UploadsPath` and `DataProtection__KeysPath` were saved as
+  `C:/Program Files/Git/home/data/...` (Git Bash rewrote the path), so uploads are stored inside `/home/site/wwwroot`, where a
+  deployment can remove them. Copy both folders to `/home/data/iehappynews/`, then correct the settings. Set paths from
+  PowerShell, or with `MSYS_NO_PATHCONV=1` in Git Bash.
+* Deploy the API before the website when a change needs both. Reader attachments (`/api/public/submissions/with-files`) do;
+  they need no database change.
+
 ### Sharing a database with another application
 
 The newspaper can keep its tables in its own schema (`iehn`) inside another application's database, for example `ceustampsdb`.

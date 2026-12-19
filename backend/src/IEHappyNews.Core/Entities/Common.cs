@@ -49,4 +49,12 @@ public class MediaFile : ISiteOwned, ISoftDelete
     public DateTime? DeletedDate { get; set; }
 
     public string PublicPath => "/media/" + StoredFileName;
+
+    /// <summary>
+    /// Files sent in by readers have the purpose "submission:{SubmissionId}". They are private: never served from /media
+    /// or listed in the media library, only shown to signed-in editors of the site.
+    /// </summary>
+    public const string SubmissionPurposePrefix = "submission:";
+    public static string SubmissionPurpose(int submissionId) =>
+        SubmissionPurposePrefix + submissionId.ToString(System.Globalization.CultureInfo.InvariantCulture);
 }

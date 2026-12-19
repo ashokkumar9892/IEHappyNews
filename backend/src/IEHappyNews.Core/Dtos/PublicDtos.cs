@@ -92,6 +92,9 @@ public record PublicSubmissionRequest(
     string? Website,      // honeypot — must stay empty
     string? FormToken);
 
+/// <summary>A file sent with a submission. It is only opened after the spam checks have passed.</summary>
+public record SubmittedFile(string? FileName, long Length, Func<Stream> OpenRead);
+
 public record PublicSubmissionResult(bool Accepted, string Message);
 
 public record PageViewRequest(string? Path, string? Referrer);

@@ -59,6 +59,17 @@ public class PublicController(PublicContentService content, LayoutService layout
     [EnableRateLimiting("submission")]
     public Task<PublicSubmissionResult> Submit([FromBody] PublicSubmissionRequest request) =>
         submissions.SubmitAsync(request, HttpContext.Traffic());
+
+    /// <summary>The same form with a photograph or manuscript attached.</summary>
+    [HttpPost("submissions/with-files")]
+    [EnableRateLimiting("submission")]
+    [RequestSizeLimit(MaxUploadBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxUploadBytes)]
+    public Task<PublicSubmissionResult> SubmitWithFiles([FromForm] PublicSubmissionRequest request, List<IFormFile>? files) =>
+        submissions.SubmitAsync(request, HttpContext.Traffic(),
+            files?.Select(f => new SubmittedFile(f.FileName, f.Length, f.OpenReadStream)).ToList());
+
+    private const long MaxUploadBytes = SubmissionService.MaxFiles * (long)SubmissionService.MaxFileBytes + 1024 * 1024;
 }
 
 [ApiController]

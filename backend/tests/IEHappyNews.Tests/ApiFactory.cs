@@ -1,3 +1,4 @@
+using IEHappyNews.Core.Entities;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -116,6 +117,16 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         client.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
         client.GetAsync("/api/auth/csrf").GetAwaiter().GetResult();
         return client;
+    }
+
+    /// <summary>The names on disk of a submission's private files.</summary>
+    public List<string> StoredNamesFor(int submissionId)
+    {
+        using var scope = Services.CreateScope();
+        var purpose = MediaFile.SubmissionPurpose(submissionId);
+        var names = scope.ServiceProvider.GetRequiredService<AppDbContext>().MediaFiles.IgnoreQueryFilters()
+            .Where(m => m.Purpose == purpose).Select(m => m.StoredFileName).ToList();
+        return names.Count > 0 ? names : throw new InvalidOperationException("No files were stored.");
     }
 
     private HttpClient? adminSession;

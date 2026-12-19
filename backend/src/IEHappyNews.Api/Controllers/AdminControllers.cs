@@ -141,6 +141,25 @@ public class SubmissionsController(SubmissionService submissions) : WireRoomCont
 
     [HttpPost("{id:int}/publish")]
     public Task<StoryDto> Publish(int id, [FromBody] StoryUpsertRequest request) => submissions.PublishAsync(id, request);
+
+    /// <summary>Photos are shown in the page; manuscripts are always downloaded, never opened on this site.</summary>
+    [HttpGet("{id:int}/attachments/{fileId:int}")]
+    public async Task<IActionResult> Attachment(int id, int fileId)
+    {
+        var f = await submissions.OpenAttachmentAsync(id, fileId);
+        Response.Headers.CacheControl = "private, no-store";
+        return f.IsImage ? File(f.Stream, f.ContentType) : File(f.Stream, f.ContentType, f.FileName);
+    }
+
+    [HttpPost("{id:int}/attachments/{fileId:int}/use-as-photo")]
+    public Task<MediaFileDto> UseAsPhoto(int id, int fileId, CancellationToken ct) => submissions.CopyPhotoAsync(id, fileId, ct);
+
+    [HttpDelete("{id:int}/attachments/{fileId:int}")]
+    public async Task<IActionResult> DeleteAttachment(int id, int fileId)
+    {
+        await submissions.DeleteAttachmentAsync(id, fileId);
+        return NoContent();
+    }
 }
 
 [Route("api/admin/layout")]

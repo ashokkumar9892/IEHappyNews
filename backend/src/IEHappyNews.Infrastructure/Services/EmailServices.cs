@@ -114,10 +114,14 @@ public class SubmissionAlertService(AppDbContext db, IEmailSender email, Backgro
         var pending = await db.StorySubmissions.CountAsync(x => x.Status == SubmissionStatus.Pending, ct);
         var recipients = await db.UserSites.AsNoTracking().Where(u => u.User!.IsActive && u.User.Email != null).Select(u => u.User!.Email!).ToListAsync(ct);
 
+        var purpose = MediaFile.SubmissionPurpose(submissionId);
+        var files = await db.MediaFiles.AsNoTracking().Where(m => m.Purpose == purpose && !m.IsDeleted).OrderBy(m => m.MediaFileId).Select(m => m.OriginalFileName).ToListAsync(ct);
+
         var body = $"""
             A reader has sent in a happy news story.
 
-            Article:   {s.OriginalUrl}
+            Article:   {(s.OriginalUrl.Length > 0 ? s.OriginalUrl : "(no link: the reader sent their own work)")}
+            Attached:  {(files.Count > 0 ? string.Join(", ", files) : "(nothing)")}
             Headline:  {s.SuggestedHeadline ?? "(none suggested)"}
             Sent by:   {s.ContributorName ?? "(no name given)"}
             Comments:  {s.Comments ?? "(none)"}
@@ -125,7 +129,7 @@ public class SubmissionAlertService(AppDbContext db, IEmailSender email, Backgro
             Waiting for review: {pending}
 
             Nothing is published until you approve it. Sign in to the Wire Room and open Submissions.
-            The link above was typed by a reader, so check it before you open it.
+            Links and files come from a reader, so check them before you open them.
             """;
         foreach (var to in recipients)
         {

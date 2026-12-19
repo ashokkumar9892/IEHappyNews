@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { isPlatformBrowser } from '@angular/common';
 import { PublicApi, problemMessage, problemOf } from '../core/api.service';
+import { FILE_ACCEPT, MAX_FILES, fileSize, prepareFile } from './submission-files';
 import { SeoService, SiteService } from '../core/site.service';
 
 /** Public "Submit a Happy News Story" form. Nothing is published automatically — the editor reviews every submission. */
@@ -28,12 +29,12 @@ import { SeoService, SiteService } from '../core/site.service';
       <form class="np-form-box" (ngSubmit)="submit()" #form="ngForm" novalidate>
         <p class="np-hint" style="margin-top:0">
           We publish headlines that link to news articles about uplifting, heartwarming, inspiring and humorous happenings.
-          Please share links to articles that are free to read. Our editor reviews every suggestion before it appears in the paper.
+          Please share links to articles that are free to read. Written your own story, or taken a photograph? Attach it below. Our editor reviews every suggestion before it appears in the paper.
         </p>
 
         <div class="np-field">
-          <label class="np-label" for="sub-url">Link to the original news article <span aria-hidden="true">*</span></label>
-          <input id="sub-url" class="np-input" type="url" name="url" required [(ngModel)]="model.url" placeholder="https://"
+          <label class="np-label" for="sub-url">Link to the original news article <span class="np-hint">(not needed if you attach your own story or photograph)</span></label>
+          <input id="sub-url" class="np-input" type="url" name="url" [(ngModel)]="model.url" placeholder="https://"
                  autocomplete="url" inputmode="url" [attr.aria-invalid]="!!errors()['url']" aria-describedby="sub-url-err" />
           @if (errors()['url']) { <p class="np-error" id="sub-url-err">{{ errors()['url'] }}</p> }
         </div>
@@ -60,6 +61,26 @@ import { SeoService, SiteService } from '../core/site.service';
           <textarea id="sub-comments" class="np-textarea" name="comments" maxlength="2000" [(ngModel)]="model.comments"></textarea>
         </div>
 
+        <div class="np-field">
+          <span class="np-label" id="sub-files-label">Photograph or manuscript <span class="np-hint">(optional)</span></span>
+          <input #picker id="sub-files" class="np-file__input" type="file" multiple [accept]="accept" aria-labelledby="sub-files-label"
+                 aria-describedby="sub-files-hint" [disabled]="busy() || preparing() || files().length >= maxFiles" (change)="addFiles(picker)" />
+          <label class="np-button np-button--outline np-file__button" for="sub-files">{{ preparing() ? 'Preparing…' : files().length ? 'Add Another File' : 'Choose a File' }}</label>
+          @if (files().length) {
+            <ul class="np-file__list">
+              @for (f of files(); track f) {
+                <li><span>{{ f.name }} <span class="np-hint">({{ size(f.size) }})</span></span>
+                  <button type="button" (click)="removeFile(f)" [disabled]="busy()" [attr.aria-label]="'Remove ' + f.name">Remove</button></li>
+              }
+            </ul>
+          }
+          <p class="np-hint" id="sub-files-hint" style="margin:.4rem 0 0">
+            Up to {{ maxFiles }} files, 8 MB each: photos (JPG, PNG, WEBP), PDF, Word (.docx) or text (.txt).
+            Please send only your own work, or work you have permission to share.
+          </p>
+          @if (errors()['files']) { <p class="np-error" role="alert">{{ errors()['files'] }}</p> }
+        </div>
+
         <!-- Leave this field empty. It is hidden from people and catches automated spam. -->
         <div class="np-honeypot" aria-hidden="true">
           <label for="sub-website">Website</label>
@@ -69,7 +90,7 @@ import { SeoService, SiteService } from '../core/site.service';
         @if (errors()['form']) { <p class="np-error" role="alert">{{ errors()['form'] }}</p> }
 
         <div style="text-align:center;margin-top:1.4rem">
-          <button class="np-button" type="submit" [disabled]="busy() || !token()">{{ busy() ? 'Sending…' : 'Send to the Editor' }}</button>
+          <button class="np-button" type="submit" [disabled]="busy() || preparing() || !token()">{{ busy() ? 'Sending…' : 'Send to the Editor' }}</button>
         </div>
         <p class="np-hint" style="text-align:center;margin-top:.8rem">
           No bad news, no politics and no paywalls, please. See our <a routerLink="/privacy">privacy policy</a>.
@@ -88,6 +109,11 @@ export class SubmitStoryPage {
   readonly busy = signal(false);
   readonly errors = signal<Record<string, string>>({});
   readonly result = signal<{ accepted: boolean; message: string } | null>(null);
+  readonly files = signal<File[]>([]);
+  readonly preparing = signal(false);
+  readonly accept = FILE_ACCEPT;
+  readonly maxFiles = MAX_FILES;
+  readonly size = fileSize;
   model = this.empty();
 
   constructor() {
@@ -112,11 +138,34 @@ export class SubmitStoryPage {
     try { this.token.set((await this.api.submissionToken()).token); } catch { this.token.set(null); }
   }
 
+  async addFiles(input: HTMLInputElement) {
+    const picked = Array.from(input.files ?? []);
+    input.value = ''; // so the same file can be chosen again after it is removed
+    if (!picked.length) return;
+    this.errors.set({});
+    this.preparing.set(true);
+    let error = '';
+    for (const file of picked) {
+      if (this.files().length >= MAX_FILES) { error = `Please attach no more than ${MAX_FILES} files.`; break; }
+      try {
+        const ready = await prepareFile(file);
+        this.files.update(all => [...all, ready]);
+      } catch (e) { error = (e as Error).message; }
+    }
+    this.preparing.set(false);
+    if (error) this.errors.set({ files: error });
+  }
+
+  removeFile(file: File) {
+    this.files.update(all => all.filter(f => f !== file));
+    this.errors.set({});
+  }
+
   async submit() {
     const errs: Record<string, string> = {};
     const url = this.model.url.trim();
-    if (!url) errs['url'] = 'Please paste the link to the news article.';
-    else if (!/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(url) && !/^[^\s]+\.[^\s]+/.test(url)) errs['url'] = 'Please enter a full web address, such as https://example.com/story.';
+    if (!url && !this.files().length) errs['url'] = 'Please paste the link to the news article, or attach your own story or photograph.';
+    else if (url && !/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(url) && !/^[^\s]+\.[^\s]+/.test(url)) errs['url'] = 'Please enter a full web address, such as https://example.com/story.';
     this.errors.set(errs);
     if (Object.keys(errs).length) return;
 
@@ -130,13 +179,13 @@ export class SubmitStoryPage {
         allowNameDisplay: this.model.allowNameDisplay && !!this.model.contributorName,
         website: this.model.website,
         formToken: this.token() ?? ''
-      });
+      }, this.files());
       this.result.set(r);
     } catch (e) {
       const p = problemOf(e);
       const field = p?.errors ? Object.keys(p.errors)[0] : null;
       const msg = problemMessage(e);
-      this.errors.set(field === 'url' ? { url: msg } : { form: msg });
+      this.errors.set(field === 'url' || field === 'files' ? { [field]: msg } : { form: msg });
       if (field === 'formToken') await this.refreshToken();
     } finally {
       this.busy.set(false);
@@ -145,6 +194,7 @@ export class SubmitStoryPage {
 
   reset() {
     this.model = this.empty();
+    this.files.set([]);
     this.result.set(null);
     this.errors.set({});
     this.refreshToken();

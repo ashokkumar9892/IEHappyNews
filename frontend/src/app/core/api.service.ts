@@ -48,7 +48,13 @@ export class PublicApi {
   }
   page(slug: string) { return firstValueFrom(this.http.get<PublicPage>(`/api/public/pages/${slug}`)); }
   submissionToken() { return firstValueFrom(this.http.get<{ token: string }>('/api/public/submissions/token')); }
-  submit(body: { url: string; suggestedHeadline: string | null; contributorName: string | null; comments: string | null; allowNameDisplay: boolean; website: string; formToken: string }) {
+  submit(body: { url: string; suggestedHeadline: string | null; contributorName: string | null; comments: string | null; allowNameDisplay: boolean; website: string; formToken: string }, files: File[] = []) {
+    if (files.length) {
+      const fd = new FormData();
+      for (const [k, v] of Object.entries(body)) if (v !== null) fd.append(k, String(v));
+      for (const f of files) fd.append('files', f, f.name);
+      return firstValueFrom(this.http.post<SubmissionResult>('/api/public/submissions/with-files', fd));
+    }
     return firstValueFrom(this.http.post<SubmissionResult>('/api/public/submissions', body));
   }
 }
@@ -114,6 +120,8 @@ export class AdminApi {
   }
   setSubmissionStatus(id: number, status: SubmissionStatus, adminNotes?: string | null) { return this.post<Submission>(`/api/admin/submissions/${id}/status`, { status, adminNotes }); }
   publishSubmission(id: number, body: StoryUpsert) { return this.post<Story>(`/api/admin/submissions/${id}/publish`, body); }
+  useSubmissionPhoto(id: number, fileId: number) { return this.post<MediaFile>(`/api/admin/submissions/${id}/attachments/${fileId}/use-as-photo`); }
+  deleteSubmissionFile(id: number, fileId: number) { return this.del(`/api/admin/submissions/${id}/attachments/${fileId}`); }
 
   // Layout
   layout() { return this.get<LayoutEditor>('/api/admin/layout'); }

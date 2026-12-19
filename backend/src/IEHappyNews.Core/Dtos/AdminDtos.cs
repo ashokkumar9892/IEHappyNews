@@ -174,7 +174,11 @@ public record SubmissionDto(
     DateTime? ReviewedDate,
     int? StoryId,
     DateTime CreatedDate,
-    DuplicateCheckResult Duplicate);
+    DuplicateCheckResult Duplicate,
+    IReadOnlyList<SubmissionAttachmentDto> Attachments);
+
+/// <summary>A private file sent in by a reader. Url works only for signed-in editors.</summary>
+public record SubmissionAttachmentDto(int Id, string FileName, bool IsImage, long SizeBytes, int Width, int Height, string Url);
 
 public record SubmissionUpdateRequest(
     string? EditedHeadline,

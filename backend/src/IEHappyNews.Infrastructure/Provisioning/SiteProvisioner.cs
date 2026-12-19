@@ -184,7 +184,7 @@ $@"{name} respects your privacy. We do not sell, rent or share personal informat
 
 We do not require accounts, and we do not use advertising trackers or third-party analytics services. To understand which stories readers enjoy, we count page views and clicks using an anonymous code that changes every day. We do not store your IP address in our reading statistics.
 
-When you submit a story, we keep the link, any headline or comment you provide, and your name only if you choose to share it. Your name is displayed with a story only when you give permission.
+When you submit a story, we keep the link, any headline, comment, photograph or document you provide, and your name only if you choose to share it. Your name is displayed with a story only when you give permission.
 
 Our website uses a small number of essential cookies only for editor sign-in. Visitors reading the newspaper do not receive tracking cookies.
 
@@ -199,7 +199,7 @@ $@"By using {name} you agree to these terms.
 
 We make every effort to link only to accurate, appropriate and freely available stories, but we are not responsible for the content of other websites. If you believe a link is inaccurate or inappropriate, please contact us and we will review it promptly.
 
-Story submissions are reviewed by our editor and may be edited, declined or published at our discretion. By submitting, you confirm that the information you provide is accurate to the best of your knowledge.
+Story submissions are reviewed by our editor and may be edited, declined or published at our discretion. By submitting, you confirm that the information you provide is accurate to the best of your knowledge, and that any photograph or story you attach is your own work or that you have permission to share it.
 
 Advertisements are provided by their advertisers. An advertisement does not imply endorsement.
 

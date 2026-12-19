@@ -82,6 +82,52 @@ test.describe('Wire Room', () => {
     await expect(page.getByRole('tab', { name: /Pending/ })).toBeVisible();
   });
 
+  test('a reader\'s photo and manuscript reach the editor and the photo can be printed', async ({ page, browser }) => {
+    const headline = `E2E own story ${Date.now()}`;
+    const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+    const reader = await ctx.newPage();
+    await reader.goto('/submit-story');
+    const photo = await reader.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = 3000; c.height = 2000;
+      const g = c.getContext('2d')!; g.fillStyle = '#b98'; g.fillRect(0, 0, 3000, 2000); g.fillStyle = '#333'; g.fillRect(900, 500, 1200, 900);
+      return c.toDataURL('image/png').split(',')[1];
+    });
+    const picker = reader.locator('#sub-files');
+    await picker.setInputFiles({ name: 'virus.exe', mimeType: 'application/octet-stream', buffer: Buffer.from('MZ') });
+    await expect(reader.getByText(/“virus.exe” can't be attached/)).toBeVisible();
+    await picker.setInputFiles([
+      { name: 'porch.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64') },
+      { name: 'my-story.txt', mimeType: 'text/plain', buffer: Buffer.from('Once upon a time in Redlands...') }
+    ]);
+    await expect(reader.getByText('porch.jpg')).toBeVisible();
+    await expect(reader.getByText('my-story.txt')).toBeVisible();
+    await reader.getByLabel(/Suggested headline/i).fill(headline);
+    await reader.waitForTimeout(3500);
+    await reader.getByRole('button', { name: /Send to the Editor/i }).click();
+    await expect(reader.getByText(/Thank you for sharing some good news/)).toBeVisible();
+    await ctx.close();
+
+    await page.goto('/wire-room/submissions');
+    await page.getByRole('button', { name: headline }).click();
+    const thumb = page.getByRole('img', { name: /Photo from the reader/ });
+    await expect.poll(() => thumb.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(2400); // shrunk from 3000
+    const download = page.waitForEvent('download');
+    await page.getByRole('link', { name: 'Download my-story.txt' }).click();
+    expect((await download).suggestedFilename()).toBe('my-story.txt');
+
+    await page.getByLabel('News source').fill('Our readers');
+    await page.getByLabel('Print this photo with the story').check();
+    await page.getByRole('button', { name: 'Publish as Story' }).click();
+    await expect(page.getByText('Enter the article link before publishing.')).toBeVisible();
+    await page.getByLabel('Article link').fill(`https://example.org/e2e-own-${Date.now()}`);
+    await page.getByRole('button', { name: 'Publish as Story' }).click();
+    await expect(page.getByText(/Published as story #/)).toBeVisible();
+    const feed = await (await page.request.get('/api/public/feed')).json();
+    const story = feed.items.map((i: { story: { headline: string; imageUrl: string } }) => i.story).find((x: { headline: string } | null) => x?.headline === headline);
+    expect(story.imageUrl).toMatch(/^\/media\/[0-9a-f]{32}\.jpg$/);
+    expect((await page.request.get(story.imageUrl)).status()).toBe(200);
+  });
+
   test('analytics page loads with charts and CSV export', async ({ page }) => {
     await page.goto('/wire-room/analytics');
     await expect(page.getByText('Estimated visitors').first()).toBeVisible();
