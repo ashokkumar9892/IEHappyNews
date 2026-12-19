@@ -113,9 +113,8 @@ See [`frontend/.env.example`](frontend/.env.example).
 * Schema changes: run the regenerated `database/IEHappyNews_schema.sql` against `iehappynews` with an admin login
   (the app login cannot change the schema; `Database__ApplyMigrationsOnStartup=false`).
 
-* **Check before the next API deployment:** `Storage__UploadsPath` and `DataProtection__KeysPath` were saved as
-  `C:/Program Files/Git/home/data/...` (Git Bash rewrote the path), so uploads are stored inside `/home/site/wwwroot`, where a
-  deployment can remove them. Copy both folders to `/home/data/iehappynews/`, then correct the settings. Set paths from
+* Uploads and sign-in keys live in `/home/data/iehappynews/`, outside the app folder, so deployments cannot remove them. (Until
+  2026-12-19 they were inside `wwwroot`, because Git Bash rewrote the path; the old copies are still there.) Set Linux paths from
   PowerShell, or with `MSYS_NO_PATHCONV=1` in Git Bash.
 * Deploy the API before the website when a change needs both. Reader attachments (`/api/public/submissions/with-files`) do;
   they need no database change.
