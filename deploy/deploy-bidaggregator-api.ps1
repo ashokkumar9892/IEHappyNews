@@ -97,12 +97,16 @@ if (-not $current.ContainsKey("ConnectionStrings__DefaultConnection")) {
     $add += "ConnectionStrings__DefaultConnection=$($builder.ConnectionString)"
 }
 $ask = [ordered]@{
-    "App__SenderAddress"                   = "Sender name and postal address printed on every notice, e.g. 'BidAggregator LLC, 123 Main St, Eugene, OR 97401'"
+    "App__SenderAddress"                   = "Sender name and postal address printed on every notice, e.g. 'BidAggregator LLC, 123 Main St, Eugene, OR 97401'. Leave empty to add it later"
 }
 foreach ($k in $wanted.Keys) { if (-not $current.ContainsKey($k)) { $add += "$k=$($wanted[$k])" } }
 foreach ($k in $ask.Keys) {
     if (-not $current.ContainsKey($k)) {
         $v = Read-Host $ask[$k]
+        if (-not $v -and $k -eq "App__SenderAddress") {
+            $v = "BidAggregator (postal address to be added)"
+            Write-Warning "Using '$v' for now. Put the real name and postal address in App__SenderAddress before real firms are emailed."
+        }
         if (-not $v) { throw "$k is required." }
         $add += "$k=$v"
     }
