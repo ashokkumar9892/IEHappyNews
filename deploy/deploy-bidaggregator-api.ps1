@@ -34,7 +34,10 @@ Write-Host "  Subscription: $account"
 $planId = Invoke-Az webapp show -g $ResourceGroup -n $ExistingApp --query "serverFarmId || appServicePlanId" -o tsv
 if (-not $planId) { throw "Could not find the plan of $ExistingApp in $ResourceGroup." }
 $plan = Invoke-Az appservice plan show --ids $planId | ConvertFrom-Json
-$linux = [bool]$plan.reserved
+$linux = [bool]$plan.reserved -or [bool]$plan.properties.reserved -or ($plan.kind -match "linux")
+# Use the same runtime as iehappynews-api, so both apps run the same .NET.
+$fx = Invoke-Az webapp config show -g $ResourceGroup -n $ExistingApp --query linuxFxVersion -o tsv
+if ($fx) { $linux = $true }
 Write-Host "  Plan: $($plan.name), $($plan.sku.tier) $($plan.sku.name), $(if ($linux) { 'Linux' } else { 'Windows' })"
 if ($plan.sku.tier -in @("Free", "Shared")) {
     Write-Warning "This plan tier has no 'Always on'. The API will sleep when idle, so reminders and report delivery only run while someone is using the site."
@@ -46,7 +49,8 @@ $exists = (& az.cmd webapp list -g $ResourceGroup --query "[?name=='$AppName'].n
 $ErrorActionPreference = "Stop"
 if (-not $exists) {
     Write-Host "Creating web app $AppName on plan $($plan.name)..."
-    $runtime = if ($linux) { "DOTNETCORE:10.0" } else { "dotnet:10" }
+    $runtime = if ($fx) { $fx.Replace("|", ":") } elseif ($linux) { "DOTNETCORE:10.0" } else { "dotnet:10" }
+    Write-Host "  Runtime: $runtime"
     Invoke-Az webapp create -g $ResourceGroup -p $planId -n $AppName --runtime $runtime | Out-Null
     Invoke-Az webapp update -g $ResourceGroup -n $AppName --https-only true | Out-Null
     if ($plan.sku.tier -notin @("Free", "Shared")) {
