@@ -16,7 +16,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace BidAggregator.Tests;
 
 /// <summary>
-/// Hosts the real API on a disposable SQL Server database, which is dropped and recreated for every run. It refuses any database whose
+/// Hosts the real IE Happy News API, with BidAggregator in it, on a disposable SQL Server database, which is dropped and recreated for every run. It refuses any database whose
 /// name does not end in "_Tests". Override the server with BIDAGG_TEST_CONNECTION.
 /// </summary>
 public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
@@ -53,12 +53,20 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         }
 
         // Program.cs reads settings while the host is being built, so they are given as environment variables.
+        // The newspaper's settings first, then BidAggregator's own section. Both use the one test database.
         foreach (var (k, v) in new Dictionary<string, string>
                  {
                      ["ConnectionStrings__DefaultConnection"] = connection, ["Database__ApplyMigrationsOnStartup"] = "true", ["Seed__DemoContent"] = "false",
-                     ["Outreach__WorkerEnabled"] = "false", ["RateLimits__LoginPerMinute"] = "1000", ["RateLimits__PublicPerMinute"] = "10000",
-                     ["App__InboundAddress"] = "replies@inbound.example", ["App__WebhookPassword"] = WebhookPassword, ["Email__Host"] = "", ["Anthropic__ApiKey"] = "",
-                     ["DataProtection__KeysPath"] = Path.Combine(Path.GetTempPath(), "bidagg-tests-keys")
+                     ["Https__Redirect"] = "false", ["Analytics__HashSecret"] = "integration-test-hash-secret-value",
+                     ["RateLimits__LoginPerMinute"] = "1000", ["RateLimits__PublicPerMinute"] = "10000",
+                     ["Storage__UploadsPath"] = Path.Combine(Path.GetTempPath(), "bidagg-tests-media"),
+                     ["DataProtection__KeysPath"] = Path.Combine(Path.GetTempPath(), "bidagg-tests-keys"),
+                     ["BidAggregator__Database__ApplyMigrationsOnStartup"] = "true", ["BidAggregator__Seed__DemoContent"] = "false",
+                     ["BidAggregator__App__PublicUrl"] = "http://localhost:3000", ["BidAggregator__App__Secret"] = "integration-test-link-secret-at-least-32-characters",
+                     ["BidAggregator__App__SenderAddress"] = "BidAggregator Tests, 1 Test St, Eugene, OR 97401",
+                     ["BidAggregator__Outreach__WorkerEnabled"] = "false",
+                     ["BidAggregator__App__InboundAddress"] = "replies@inbound.example", ["BidAggregator__App__WebhookPassword"] = WebhookPassword,
+                     ["BidAggregator__Email__Host"] = "", ["BidAggregator__Anthropic__ApiKey"] = ""
                  }) Environment.SetEnvironmentVariable(k, v);
 
         await WithAsync<AppDbContext>(db =>
@@ -103,7 +111,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public HttpClient CreateSession(bool csrf = true)
     {
         var cookies = new CookieContainer();
-        var client = CreateDefaultClient(new Uri("http://localhost"), csrf ? [new CsrfHandler(cookies), new CookieContainerHandler(cookies)] : [new CookieContainerHandler(cookies)]);
+        var client = CreateDefaultClient(new Uri("http://localhost"),
+            csrf ? [new BidPathHandler(), new CsrfHandler(cookies), new CookieContainerHandler(cookies)] : [new BidPathHandler(), new CookieContainerHandler(cookies)]);
         client.GetAsync("/api/auth/csrf").GetAwaiter().GetResult();
         return client;
     }
@@ -163,6 +172,18 @@ public record TestProject(ApiFactory Api, int Id, string Name)
     {
         var id = (await InvitationAsync(firm)).Id;
         return Api.Mail.Sent.Where(m => m.InvitationId == id).ToList();
+    }
+}
+
+/// <summary>The tests call /api/..., as the website does; the website's proxy, like this handler, sends that to /api/bid/... .</summary>
+public sealed class BidPathHandler : DelegatingHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        var uri = request.RequestUri!;
+        if (uri.AbsolutePath.StartsWith("/api/", StringComparison.Ordinal) && !uri.AbsolutePath.StartsWith("/api/bid/", StringComparison.Ordinal))
+            request.RequestUri = new UriBuilder(uri) { Path = "/api/bid" + uri.AbsolutePath[4..] }.Uri;
+        return base.SendAsync(request, ct);
     }
 }
 

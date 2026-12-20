@@ -17,6 +17,8 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\src\BidAggregator.Api\BidAggregator.Api.csproj" />
+    <!-- BidAggregator is tested where it runs: inside the IE Happy News API, under /api/bid -->
+    <ProjectReference Include="..\..\src\IEHappyNews.Api\IEHappyNews.Api.csproj" />
   </ItemGroup>
 
 </Project>

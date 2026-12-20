@@ -8,8 +8,9 @@ namespace IEHappyNews.Api.Infrastructure;
 /// <summary>Resolves the website from the request hostname (approved SiteDomains only). Clients can never choose a SiteId.</summary>
 public sealed class TenantResolutionMiddleware(RequestDelegate next)
 {
+    // /api/bid is BidAggregator, a separate product hosted in this API: it belongs to no newspaper.
     private static bool NeedsTenant(PathString path) =>
-        path.StartsWithSegments("/api") || path.StartsWithSegments("/media") ||
+        (path.StartsWithSegments("/api") && !path.StartsWithSegments("/api/bid")) || path.StartsWithSegments("/media") ||
         path.Equals("/sitemap.xml", StringComparison.OrdinalIgnoreCase) || path.Equals("/robots.txt", StringComparison.OrdinalIgnoreCase);
 
     public async Task InvokeAsync(HttpContext ctx, SiteResolver resolver, ITenantContext tenant)

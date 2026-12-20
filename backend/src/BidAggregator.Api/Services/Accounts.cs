@@ -25,7 +25,10 @@ public class AccountSetup(AppDbContext db, UserManager<AppUser> users, TimeProvi
         else
         {
             if (user.PlanRoomId != planRoomId) throw new AppException("That email address already belongs to another account.", 409);
-            Check(await users.ResetPasswordAsync(user, await users.GeneratePasswordResetTokenAsync(user), password));
+            // Not a reset token: token providers belong to the newspaper's accounts in this host. Changing the password also changes the
+            // security stamp, which ends the account's sign-ins.
+            if (await users.HasPasswordAsync(user)) Check(await users.RemovePasswordAsync(user));
+            Check(await users.AddPasswordAsync(user, password));
             Check(await users.SetLockoutEndDateAsync(user, null));
         }
         db.Audit(clock.GetUtcNow().UtcDateTime, actor, "account.set_password", detail: new { email, planRoomId });

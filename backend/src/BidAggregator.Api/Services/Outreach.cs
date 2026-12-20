@@ -138,7 +138,7 @@ public class OutreachService(AppDbContext db, IMailSender mail, NoticeComposer c
     }
 }
 
-public class OutreachWorker(IServiceScopeFactory scopes, IConfiguration config, ILogger<OutreachWorker> logger) : BackgroundService
+public class OutreachWorker(IServiceScopeFactory scopes, BidAggregatorConfig config, ILogger<OutreachWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken ct)
     {

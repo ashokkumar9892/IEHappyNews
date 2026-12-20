@@ -13,7 +13,7 @@ namespace BidAggregator.Api.Controllers;
 
 public record LoginRequest(string Email, string Password);
 
-[ApiController, Route("api/auth"), AllowAnonymous]
+[ApiController, Route("api/bid/auth"), AllowAnonymous]
 public class AuthController(SignInManager<AppUser> signIn, CurrentUser current, IAntiforgery antiforgery) : ControllerBase
 {
     /// <summary>The website calls this before its first change, and again after signing in or out.</summary>
@@ -48,7 +48,7 @@ public record AnswerRequest(Dictionary<int, Answer> Answers, bool ShareWithSuppl
 public record PreferencesRequest(bool OptOut, List<int>? TradeIds, List<string>? Counties);
 
 /// <summary>For firms answering a notice. No account: the signed link is the permission, and it reaches only that firm's own notice.</summary>
-[ApiController, Route("api"), AllowAnonymous, EnableRateLimiting("public")]
+[ApiController, Route("api/bid"), AllowAnonymous, EnableRateLimiting("public")]
 public class FirmController(AnswerService answers, LinkTokens tokens, AppDbContext db, TimeProvider clock) : ControllerBase
 {
     private IActionResult BadLink() => Problem(statusCode: 404, title: "This link is not valid or has expired.");
@@ -96,7 +96,7 @@ public class FirmController(AnswerService answers, LinkTokens tokens, AppDbConte
 }
 
 /// <summary>Postmark's delivery, bounce, open and inbound-email webhooks. Basic auth, any user name, password App:WebhookPassword.</summary>
-[ApiController, Route("api/webhooks/postmark"), AllowAnonymous]
+[ApiController, Route("api/bid/webhooks/postmark"), AllowAnonymous]
 public class MailWebhookController(AppSettings settings, LinkTokens tokens, OutreachService outreach, ReplyService replies) : ControllerBase
 {
     [HttpPost, RequestSizeLimit(40_000_000)]

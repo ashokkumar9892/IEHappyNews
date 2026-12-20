@@ -1,71 +1,79 @@
 # BidAggregator: deployment
 
-BidAggregator's API lives in this repo, beside the newspaper's, but runs as **its own App Service app** on the same plan.
+BidAggregator's API is part of the IE Happy News API. It runs **inside the `iehappynews-api` app**, under `/api/bid`.
+There is no separate Azure app.
 
 | Piece | Code | Runs on |
 |---|---|---|
-| API | `backend/src/BidAggregator.Api` (ASP.NET Core 10) | Azure App Service `bidaggregator-api`, plan `tradealgo-plan` (Linux), resource group `TradeAlgoResource` |
+| API | `backend/src/BidAggregator.Api` (a library), loaded by `backend/src/IEHappyNews.Api` | Azure App Service `iehappynews-api`, resource group `TradeAlgoResource` |
 | Tests | `backend/tests/BidAggregator.Tests` | need SQL Server on `localhost` (they create a `BidAggregator_Tests` database) |
-| Database | `database/bidaggregator/*.sql` | Azure SQL `tradealgo-sql8892`, database `iehappynews`, own schema `bidagg` and own login `bidagg_app` |
-| Website | `frontend/` in the **bidaggregator** repo (Next.js) | Netlify site `bidaggregator` → https://bidaggregator.netlify.app |
+| Database | `database/bidaggregator/*.sql` | Azure SQL `tradealgo-sql8892`, database `iehappynews`, own schema `bidagg` |
+| Website | `frontend/` in the **bidaggregator** repo (Next.js) | Netlify → https://bidaggregator.netlify.app, which forwards `/api/*` to `iehappynews-api/api/bid/*` |
 
-Sharing the plan adds no monthly cost. The two apps are separate processes with separate settings, sign-ins and logs, so a
-problem in one does not take the other down. Its tables are in the `bidagg` schema; it never reads or changes the newspaper's.
+How it stays out of the newspaper's way:
+- All its endpoints are under `/api/bid`. Those requests skip the newspaper's "which site is this" lookup.
+- It has its own sign-in cookie (`.BidAgg.Auth`) and its own user tables (`bidagg` schema). Newspaper staff and BidAggregator
+  users are separate; signing in to one does not sign you in to the other.
+- Its settings all start with `BidAggregator__`. If they are missing or wrong, BidAggregator switches itself off
+  (`/api/bid/...` answers 404) and the newspaper starts normally. The reason is written in the app's log at start-up.
 
-## First deployment
+## Deploy (first time and every time)
 
-1. **Database.** Back up `iehappynews`. Then, signed in as the server administrator:
-   - run `database/bidaggregator/bidagg_schema.sql` (safe to run again);
-   - in `database/bidaggregator/create_app_login.sql`, replace the password with a long random one (do not commit it), then run it.
+1. **Database (first time only).** If not done yet, as the server administrator run `database/bidaggregator/bidagg_schema.sql`
+   (safe to run again), then give the newspaper's login access to the schema:
+
+   ```sql
+   GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::bidagg TO iehappynews_app;
+   GRANT UPDATE ON OBJECT::bidagg.InvoiceNumbers TO iehappynews_app;
+   ```
+
+   (Use the user name from iehappynews-api's connection string if it is not `iehappynews_app`.)
 2. **API.** From this repo's root, in PowerShell, with the Azure CLI signed in (`az login`):
 
    ```powershell
-   .\deploy\deploy-bidaggregator-api.ps1
+   .\deploy\deploy-api.ps1
    ```
 
-   The first run creates `bidaggregator-api` on `tradealgo-plan`, turns on *HTTPS only* and *Always on*, and asks for:
-   - the connection string: `Server=tcp:tradealgo-sql8892.database.windows.net,1433;Database=iehappynews;User Id=bidagg_app;Password=...;Encrypt=True;TrustServerCertificate=False`
-   - the sender's name and postal address (printed on every notice);
-   - the SMTP server. Leave it empty to test first: notices are then **saved, not sent**, in `/home/data/bidaggregator/outbox`.
-
-   It creates the link secret itself. **Never change `App__Secret`**, or links already emailed stop working.
-   If the name `bidaggregator-api` is taken, use `-AppName another-name`, and change the address in the website's `netlify.toml` to match.
-3. **Check the API.** https://bidaggregator-api.azurewebsites.net/api/auth/me should answer **401**, not 500.
-   If it fails to start, open *Log stream* on the app in the portal: it names the missing setting.
-4. **First administrator.** In the portal, open the app → *SSH*, then:
+   It adds any missing `BidAggregator__` settings to iehappynews-api (copied from the old `bidaggregator-api` app if it
+   still exists, otherwise created), then builds and uploads the API. **This restarts the newspaper API** for a few seconds.
+3. **Check.**
+   - https://iehappynews-api.azurewebsites.net/api/health → ok (newspaper still fine)
+   - https://iehappynews-api.azurewebsites.net/api/bid/auth/me → **401** (BidAggregator is on). 404 means it switched itself
+     off: open *Log stream* on iehappynews-api and look for "BidAggregator is off".
+4. **First administrator (first time only).** Portal → iehappynews-api → *SSH*:
 
    ```bash
-   cd /home/site/wwwroot && dotnet BidAggregator.Api.dll create-admin you@example.com
+   cd /home/site/wwwroot && dotnet IEHappyNews.Api.dll bidagg-create-admin you@example.com
    ```
 
-   It prints the password once. If it reports a missing setting, the SSH session did not load the app's settings:
-   check they are saved under *Environment variables*, restart the app, and open SSH again. (The demo logins in the README exist only on a developer's computer, never online.)
-5. **Website.** Push the bidaggregator repo's `main`. Its `frontend/netlify.toml` forwards `/api/*` to the API.
-   In Netlify, the site's *Base directory* must be `frontend`.
-6. **Try it.** Sign in at https://bidaggregator.netlify.app/login. Under *Plan rooms*, add the plan room and its staff accounts and set
-   the report prices; under *Firms*, import the COBID export.
+   It prints the password once. (The demo logins in the bidaggregator README exist only on a developer's computer.)
+5. **Website.** Push the bidaggregator repo's `main`; Netlify rebuilds. Then sign in at https://bidaggregator.netlify.app/login.
+6. **Remove the old app** once step 5 works. It is no longer used, and deleting it cannot be undone:
 
-## Later deployments
+   ```powershell
+   az webapp delete -g TradeAlgoResource -n bidaggregator-api
+   ```
 
-Run `.\deploy\deploy-bidaggregator-api.ps1` again. It only builds and uploads: settings already on the app are kept.
-After a data model change, add a migration and regenerate `database/bidaggregator/bidagg_schema.sql`, then run it before deploying
-(`Database__ApplyMigrationsOnStartup` stays `false`; the app's login cannot change the schema).
+After a BidAggregator data model change: add a migration, regenerate `database/bidaggregator/bidagg_schema.sql`, run it, then deploy.
 
-## Settings (App Service → Environment variables)
+## Settings on iehappynews-api (App Service → Environment variables)
 
-| Setting | Set by | Notes |
-|---|---|---|
-| `ConnectionStrings__DefaultConnection` | you, first run | login `bidagg_app` |
-| `App__PublicUrl` | script | website address used in every emailed link |
-| `App__Secret` | script | signs answer links; never change |
-| `App__SenderAddress` | you, first run | name and postal address on every notice |
-| `App__WebhookPassword` | script | for Postmark webhooks (delivery, opens, bounces, email replies) |
-| `App__InboundAddress` | you, later | Postmark inbound address, if replies by email are wanted |
-| `Email__Host`, `Email__Port`, `Email__Username`, `Email__Password`, `Email__From` | you | any SMTP provider; Postmark for tracking |
-| `Email__SaveToFolder`, `Email__Folder` | script, if no SMTP | test mode: nothing is sent. Remove both once `Email__Host` is set |
-| `Anthropic__ApiKey` | you, optional | sorts written replies; without it they all wait in *Replies* |
-| `DataProtection__KeysPath` | script | `/home/data/bidaggregator/keys`, outside the app folder so deploys keep everyone signed in |
-| `ForwardedHeaders__TrustAllProxies` | script | `true`, needed behind Netlify + App Service |
-| `ASPNETCORE_ENVIRONMENT` | script | `Production` |
+| Setting | Notes |
+|---|---|
+| `BidAggregator__App__PublicUrl` | website address used in every emailed link (`https://bidaggregator.netlify.app`) |
+| `BidAggregator__App__Secret` | signs answer links; **never change** once notices have gone out |
+| `BidAggregator__App__SenderAddress` | name and postal address printed on every notice; replace the placeholder |
+| `BidAggregator__App__WebhookPassword` | for Postmark webhooks (delivery, opens, bounces, email replies) |
+| `BidAggregator__App__InboundAddress` | Postmark inbound address, if replies by email are wanted |
+| `BidAggregator__Email__Host`, `__Port`, `__Username`, `__Password`, `__From` | any SMTP provider; Postmark for tracking |
+| `BidAggregator__Email__SaveToFolder`, `BidAggregator__Email__Folder` | test mode: notices are saved in `/home/data/bidaggregator/outbox`, not sent. Remove both once `Email__Host` is set |
+| `BidAggregator__Anthropic__ApiKey` | optional; sorts written replies |
+| `BidAggregator__ConnectionStrings__DefaultConnection` | optional; without it BidAggregator uses the newspaper's connection string |
 
-Before real firms are emailed: set up SPF, DKIM and DMARC for the sending domain, and remove `Email__SaveToFolder`.
+Before real firms are emailed: set up SPF, DKIM and DMARC for the sending domain, and remove `BidAggregator__Email__SaveToFolder`.
+
+## Running locally
+
+Start the IE Happy News API (`dotnet run --project backend/src/IEHappyNews.Api`, port 5080). `appsettings.Development.json`
+turns BidAggregator on with demo data. Then run the bidaggregator website (`npm run dev` in its `frontend/`), which forwards
+`/api/*` to `http://localhost:5080/api/bid/*`.

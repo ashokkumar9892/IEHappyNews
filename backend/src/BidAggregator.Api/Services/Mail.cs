@@ -29,7 +29,7 @@ public interface IMailSender
 /// Any SMTP provider (Email__Host, Email__Port, Email__Username, Email__Password, Email__From). The X-PM headers make
 /// Postmark report deliveries, bounces and opens; other providers ignore them.
 /// </summary>
-public class SmtpMailSender(IConfiguration config) : IMailSender
+public class SmtpMailSender(BidAggregatorConfig config) : IMailSender
 {
     public async Task SendAsync(Mail mail, CancellationToken ct)
     {

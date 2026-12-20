@@ -142,7 +142,7 @@ public partial class ReplyService(AppDbContext db, IReplyClassifier classifier, 
     }
 }
 
-public class ClaudeReplyClassifier(IConfiguration config) : IReplyClassifier
+public class ClaudeReplyClassifier(BidAggregatorConfig config) : IReplyClassifier
 {
     private const string Instructions = """
         A construction firm was asked whether it is bidding a job, for one or more trades. Label its reply for each trade.

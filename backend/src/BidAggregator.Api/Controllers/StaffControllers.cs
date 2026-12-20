@@ -11,7 +11,7 @@ namespace BidAggregator.Api.Controllers;
 public record NewProject(string Name, string Owner, string? County, DateTime BidAt, string? FundingProgram, decimal? GoalPercent, string? EstimateBracket,
     string? PlansUrl, DateTime ResponseDeadline, List<int> TradeIds);
 
-[ApiController, Route("api/admin/projects"), Authorize(Policies.Admin), ValidateCsrf]
+[ApiController, Route("api/bid/admin/projects"), Authorize(Policies.Admin), ValidateCsrf]
 public class ProjectsController(AppDbContext db, OutreachService outreach, ReportService reports, CurrentUser current, TimeProvider clock) : ControllerBase
 {
     [HttpGet]
@@ -21,7 +21,7 @@ public class ProjectsController(AppDbContext db, OutreachService outreach, Repor
         Firms = db.Invitations.Count(i => i.ProjectId == p.Id), Bidding = db.InvitationTrades.Count(t => t.Invitation!.ProjectId == p.Id && t.Answer == Answer.Bidding)
     }).ToListAsync(ct));
 
-    [HttpGet("/api/admin/trades")]
+    [HttpGet("/api/bid/admin/trades")]
     public async Task<IActionResult> Trades(CancellationToken ct) => Ok((await db.Trades.AsNoTracking().ToListAsync(ct)).OrderBy(t => t.Label).Select(t => new { t.Id, t.Label }));
 
     /// <summary>Dates arrive as Oregon (Pacific) wall-clock times.</summary>
@@ -92,7 +92,7 @@ public class ProjectsController(AppDbContext db, OutreachService outreach, Repor
 
 public record FirmCorrection(string? EmailOverride, string? PhoneOverride);
 
-[ApiController, Route("api/admin/firms"), Authorize(Policies.Admin), ValidateCsrf]
+[ApiController, Route("api/bid/admin/firms"), Authorize(Policies.Admin), ValidateCsrf]
 public class FirmsController(AppDbContext db, CobidImporter importer, CurrentUser current, TimeProvider clock) : ControllerBase
 {
     [HttpGet]
@@ -131,7 +131,7 @@ public class FirmsController(AppDbContext db, CobidImporter importer, CurrentUse
 
 public record ReviewRequest(Dictionary<int, Answer> Answers);
 
-[ApiController, Route("api/admin/replies"), Authorize(Policies.Admin), ValidateCsrf]
+[ApiController, Route("api/bid/admin/replies"), Authorize(Policies.Admin), ValidateCsrf]
 public class RepliesController(AppDbContext db, ReplyService replies, CurrentUser current) : ControllerBase
 {
     [HttpGet]
@@ -162,7 +162,7 @@ public record PlanRoomRequest(string Name, string? ContactName, string Email, st
 public record AccountRequest(string Email);
 public record PriceRequest(decimal? Amount);
 
-[ApiController, Route("api/admin"), Authorize(Policies.Admin), ValidateCsrf]
+[ApiController, Route("api/bid/admin"), Authorize(Policies.Admin), ValidateCsrf]
 public class BillingController(AppDbContext db, OrderService orders, AccountSetup accounts, CurrentUser current, TimeProvider clock) : ControllerBase
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
@@ -256,7 +256,7 @@ public class BillingController(AppDbContext db, OrderService orders, AccountSetu
 public record OrderRequest(int ProjectId, ReportType ReportType, int? TradeId, string? Reference);
 
 /// <summary>Plan room staff. The plan room always comes from the signed-in account, so one can never reach another's orders.</summary>
-[ApiController, Route("api/planroom"), Authorize(Policies.PlanRoom), ValidateCsrf]
+[ApiController, Route("api/bid/planroom"), Authorize(Policies.PlanRoom), ValidateCsrf]
 public class PlanRoomController(AppDbContext db, OrderService orders, CurrentUser current) : ControllerBase
 {
     [HttpGet("offers")]

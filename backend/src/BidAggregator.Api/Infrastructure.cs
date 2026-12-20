@@ -4,6 +4,7 @@ using BidAggregator.Api.Services;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.EntityFrameworkCore;
@@ -12,8 +13,8 @@ namespace BidAggregator.Api;
 
 public static class Policies
 {
-    public const string Admin = "Admin";
-    public const string PlanRoom = "PlanRoom";
+    public const string Admin = "BidAggregator.Admin";
+    public const string PlanRoom = "BidAggregator.PlanRoom";
 }
 
 /// <summary>The signed-in account, read from the database once per request, so a change of plan room applies at once.</summary>
@@ -26,8 +27,13 @@ public class CurrentUser(AppDbContext db, IHttpContextAccessor http)
     {
         if (loaded) return user;
         loaded = true;
-        if (http.HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier) is { } id)
+        var principal = http.HttpContext?.User;
+        if (principal?.FindFirstValue(ClaimTypes.NameIdentifier) is { } id)
+        {
             user = await db.Users.AsNoTracking().Include(u => u.PlanRoom).FirstOrDefaultAsync(u => u.Id == id);
+            // A new password or a lock changes the security stamp, which ends the sign-ins made before it.
+            if (user is not null && principal.FindFirstValue(new ClaimsIdentityOptions().SecurityStampClaimType) != user.SecurityStamp) user = null;
+        }
         return user;
     }
 
@@ -73,6 +79,8 @@ public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logge
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext ctx, Exception exception, CancellationToken ct)
     {
+        // The newspaper's own handler deals with everything outside BidAggregator.
+        if (!ctx.Request.Path.StartsWithSegments(BidAggregatorModule.BasePath)) return false;
         var (status, title) = exception switch
         {
             AppException a => (a.StatusCode, a.Message),

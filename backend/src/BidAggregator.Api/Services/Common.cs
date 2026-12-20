@@ -10,7 +10,7 @@ public class AppException(string message, int statusCode = 400) : Exception(mess
     public int StatusCode { get; } = statusCode;
 }
 
-public class AppSettings(IConfiguration config)
+public class AppSettings(BidAggregatorConfig config)
 {
     /// <summary>Public website address, without a trailing slash. Used in every link we email.</summary>
     public string PublicUrl { get; } = Require(config, "App:PublicUrl").TrimEnd('/');

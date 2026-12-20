@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
+using BidAggregatorModule = BidAggregator.Api.BidAggregatorModule;
 using IEHappyNews.Api.Infrastructure;
 using IEHappyNews.Core;
 using IEHappyNews.Core.Entities;
@@ -47,6 +48,9 @@ try
     builder.Services.AddInfrastructure(config, env.ContentRootPath);
     builder.Services.AddHttpContextAccessor();
     builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
+
+    // ---- BidAggregator (a separate product, hosted here under /api/bid with its own accounts and tables). Off without its settings. ----
+    BidAggregatorModule.AddBidAggregator(builder);
 
     // ---- Data protection (auth cookies, antiforgery, submission tokens) survives restarts ----
     var keysPath = config["DataProtection:KeysPath"];
@@ -164,10 +168,18 @@ try
         return 0;
     }
 
+    // ---- Command line: create a BidAggregator administrator, then exit ----
+    if (await BidAggregatorModule.RunBidAggregatorCommandAsync(app.Services, args) is { } output)
+    {
+        Console.WriteLine(output);
+        return 0;
+    }
+
     using (var scope = app.Services.CreateScope())
     {
         await scope.ServiceProvider.GetRequiredService<DbInitializer>().InitializeAsync();
     }
+    await BidAggregatorModule.InitializeBidAggregatorAsync(app.Services, env, app.Logger);
 
     app.UseForwardedHeaders();
     app.UseExceptionHandler();
@@ -177,6 +189,8 @@ try
     app.UseSerilogRequestLogging(o => o.GetLevel = (ctx, _, ex) =>
         ex != null || ctx.Response.StatusCode >= 500 ? Serilog.Events.LogEventLevel.Error
         : ctx.Request.Path.StartsWithSegments("/api/track") ? Serilog.Events.LogEventLevel.Verbose
+        // BidAggregator's answer and preference links carry a token in the address: keep them out of the log.
+        : ctx.Request.Path.StartsWithSegments("/api/bid/r") || ctx.Request.Path.StartsWithSegments("/api/bid/u") ? Serilog.Events.LogEventLevel.Verbose
         : Serilog.Events.LogEventLevel.Information);
 
     if (env.IsDevelopment() || config.GetValue("Swagger:Enabled", false))
@@ -188,6 +202,7 @@ try
     app.UseMiddleware<TenantResolutionMiddleware>();
     app.UseRateLimiter();
     app.UseAuthentication();
+    BidAggregatorModule.UseBidAggregator(app);
     app.UseAuthorization();
     app.MapControllers();
 
