@@ -74,11 +74,31 @@ $wanted = [ordered]@{
     "ForwardedHeaders__TrustAllProxies"   = "true"
     "Database__ApplyMigrationsOnStartup"  = "false"
 }
+$add = @()
+# ---- Database: same server and database as iehappynews-api, read from that app ----
+if (-not $current.ContainsKey("ConnectionStrings__DefaultConnection")) {
+    $theirs = Invoke-Az webapp config connection-string list -g $ResourceGroup -n $ExistingApp | ConvertFrom-Json
+    $cs = @($theirs | Where-Object { $_.name -eq "DefaultConnection" } | ForEach-Object { if ($_.value -is [string]) { $_.value } else { $_.value.value } })[0]
+    if (-not $cs) {
+        $settings = Invoke-Az webapp config appsettings list -g $ResourceGroup -n $ExistingApp | ConvertFrom-Json
+        $cs = @($settings | Where-Object { $_.name -eq "ConnectionStrings__DefaultConnection" } | ForEach-Object { $_.value })[0]
+    }
+    if (-not $cs) { throw "Could not read the connection string of $ExistingApp." }
+    $builder = New-Object System.Data.Common.DbConnectionStringBuilder
+    $builder.set_ConnectionString($cs)
+    Write-Host "  Database from ${ExistingApp}: $($builder['Server']) / $($builder['Database'])"
+    $pw = Read-Host "Password of the bidagg_app login (from create_app_login.sql). Leave empty to use iehappynews-api's own login"
+    if ($pw) {
+        $builder["User Id"] = "bidagg_app"
+        $builder["Password"] = $pw
+    } else {
+        Write-Warning "Using the newspaper's login. Give it BidAggregator's tables once, as the server admin:  GRANT SELECT, INSERT, UPDATE, DELETE ON SCHEMA::bidagg TO <that login>; GRANT UPDATE ON OBJECT::bidagg.InvoiceNumbers TO <that login>;"
+    }
+    $add += "ConnectionStrings__DefaultConnection=$($builder.ConnectionString)"
+}
 $ask = [ordered]@{
-    "ConnectionStrings__DefaultConnection" = "Database connection string (the iehappynews Azure SQL database, user bidagg_app)"
     "App__SenderAddress"                   = "Sender name and postal address printed on every notice, e.g. 'BidAggregator LLC, 123 Main St, Eugene, OR 97401'"
 }
-$add = @()
 foreach ($k in $wanted.Keys) { if (-not $current.ContainsKey($k)) { $add += "$k=$($wanted[$k])" } }
 foreach ($k in $ask.Keys) {
     if (-not $current.ContainsKey($k)) {
