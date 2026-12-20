@@ -18,15 +18,21 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $root "backend\src\BidAggregator.Api"
 
-function Az { $out = & az @args; if ($LASTEXITCODE -ne 0) { throw "az $($args -join ' ') failed" }; return $out }
+# Named Invoke-Az, not Az: PowerShell ignores case, so a function called Az would call itself.
+function Invoke-Az { $out = & az.cmd @args; if ($LASTEXITCODE -ne 0) { throw "az $($args -join ' ') failed" }; return ($out -join "`n") }
+function New-Secret([int]$bytes) {
+    $b = New-Object byte[] $bytes
+    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+    return [Convert]::ToBase64String($b).Replace("/", "_").Replace("+", "-").TrimEnd("=")
+}
 
 Write-Host "Checking Azure sign-in..."
-$account = Az account show --query name -o tsv
+$account = Invoke-Az account show --query name -o tsv
 Write-Host "  Subscription: $account"
 
 # ---- The plan iehappynews-api runs on ----
-$planId = Az webapp show -g $ResourceGroup -n $ExistingApp --query appServicePlanId -o tsv
-$plan = Az appservice plan show --ids $planId | ConvertFrom-Json
+$planId = Invoke-Az webapp show -g $ResourceGroup -n $ExistingApp --query appServicePlanId -o tsv
+$plan = Invoke-Az appservice plan show --ids $planId | ConvertFrom-Json
 $linux = [bool]$plan.reserved
 Write-Host "  Plan: $($plan.name), $($plan.sku.tier) $($plan.sku.name), $(if ($linux) { 'Linux' } else { 'Windows' })"
 if ($plan.sku.tier -in @("Free", "Shared")) {
@@ -34,20 +40,22 @@ if ($plan.sku.tier -in @("Free", "Shared")) {
 }
 
 # ---- Create the web app once ----
-$exists = (& az webapp show -g $ResourceGroup -n $AppName --query name -o tsv 2>$null)
+$ErrorActionPreference = "Continue"
+$exists = (& az.cmd webapp list -g $ResourceGroup --query "[?name=='$AppName'].name" -o tsv)
+$ErrorActionPreference = "Stop"
 if (-not $exists) {
     Write-Host "Creating web app $AppName on plan $($plan.name)..."
     $runtime = if ($linux) { "DOTNETCORE:10.0" } else { "dotnet:10" }
-    Az webapp create -g $ResourceGroup -p $planId -n $AppName --runtime $runtime | Out-Null
-    Az webapp update -g $ResourceGroup -n $AppName --https-only true | Out-Null
+    Invoke-Az webapp create -g $ResourceGroup -p $planId -n $AppName --runtime $runtime | Out-Null
+    Invoke-Az webapp update -g $ResourceGroup -n $AppName --https-only true | Out-Null
     if ($plan.sku.tier -notin @("Free", "Shared")) {
-        Az webapp config set -g $ResourceGroup -n $AppName --always-on true | Out-Null
+        Invoke-Az webapp config set -g $ResourceGroup -n $AppName --always-on true | Out-Null
     }
 }
 
 # ---- Settings: only the ones that are missing are added, so a redeploy never changes them ----
 $current = @{}
-(Az webapp config appsettings list -g $ResourceGroup -n $AppName | ConvertFrom-Json) | ForEach-Object { $current[$_.name] = $_.value }
+(Invoke-Az webapp config appsettings list -g $ResourceGroup -n $AppName | ConvertFrom-Json) | ForEach-Object { $current[$_.name] = $_.value }
 
 $keysPath = if ($linux) { "/home/data/bidaggregator/keys" } else { "D:\home\data\bidaggregator\keys" }
 $outbox = if ($linux) { "/home/data/bidaggregator/outbox" } else { "D:\home\data\bidaggregator\outbox" }
@@ -55,8 +63,8 @@ $wanted = [ordered]@{
     "ASPNETCORE_ENVIRONMENT"              = "Production"
     "App__PublicUrl"                      = $SiteUrl
     # Signs the answer links in emails. Made once here; never change it, or links already sent stop working.
-    "App__Secret"                         = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
-    "App__WebhookPassword"                = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(24)).Replace("/", "_").Replace("+", "-")
+    "App__Secret"                         = New-Secret 48
+    "App__WebhookPassword"                = New-Secret 24
     "DataProtection__KeysPath"            = $keysPath
     "ForwardedHeaders__TrustAllProxies"   = "true"
     "Database__ApplyMigrationsOnStartup"  = "false"
@@ -90,7 +98,12 @@ if (-not $current.ContainsKey("Email__Host") -and -not $current.ContainsKey("Ema
 }
 if ($add.Count -gt 0) {
     Write-Host "Adding $($add.Count) setting(s) to $AppName..."
-    Az webapp config appsettings set -g $ResourceGroup -n $AppName --settings @add -o none
+    # Passed as a file: connection strings and passwords contain characters (; & ^) that the command line would break.
+    $settingsFile = Join-Path $env:TEMP "bidaggregator-settings.json"
+    $list = @($add | ForEach-Object { $i = $_.IndexOf("="); @{ name = $_.Substring(0, $i); value = $_.Substring($i + 1); slotSetting = $false } })
+    ConvertTo-Json -InputObject $list | Set-Content -Path $settingsFile -Encoding UTF8
+    try { Invoke-Az webapp config appsettings set -g $ResourceGroup -n $AppName --settings "@$settingsFile" -o none }
+    finally { Remove-Item $settingsFile -Force -ErrorAction SilentlyContinue }
 }
 
 # ---- Build and upload ----
@@ -110,7 +123,7 @@ try {
     }
 } finally { $archive.Dispose() }
 Write-Host "Uploading..."
-Az webapp deploy -g $ResourceGroup -n $AppName --src-path $zip --type zip -o none
+Invoke-Az webapp deploy -g $ResourceGroup -n $AppName --src-path $zip --type zip -o none
 
 $apiUrl = "https://$AppName.azurewebsites.net"
 Write-Host ""
