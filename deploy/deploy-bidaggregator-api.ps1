@@ -31,7 +31,8 @@ $account = Invoke-Az account show --query name -o tsv
 Write-Host "  Subscription: $account"
 
 # ---- The plan iehappynews-api runs on ----
-$planId = Invoke-Az webapp show -g $ResourceGroup -n $ExistingApp --query appServicePlanId -o tsv
+$planId = Invoke-Az webapp show -g $ResourceGroup -n $ExistingApp --query "serverFarmId || appServicePlanId" -o tsv
+if (-not $planId) { throw "Could not find the plan of $ExistingApp in $ResourceGroup." }
 $plan = Invoke-Az appservice plan show --ids $planId | ConvertFrom-Json
 $linux = [bool]$plan.reserved
 Write-Host "  Plan: $($plan.name), $($plan.sku.tier) $($plan.sku.name), $(if ($linux) { 'Linux' } else { 'Windows' })"
