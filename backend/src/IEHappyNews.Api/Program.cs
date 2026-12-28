@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using BidAggregatorModule = BidAggregator.Api.BidAggregatorModule;
+using TakeoffXpressModule = TakeoffXpress.Api.TakeoffXpressModule;
 using IEHappyNews.Api.Infrastructure;
 using IEHappyNews.Core;
 using IEHappyNews.Core.Entities;
@@ -51,6 +52,8 @@ try
 
     // ---- BidAggregator (a separate product, hosted here under /api/bid with its own accounts and tables). Off without its settings. ----
     BidAggregatorModule.AddBidAggregator(builder);
+    // ---- TakeoffXpress: the same arrangement, under /api/takeoff. ----
+    TakeoffXpressModule.AddTakeoffXpress(builder);
 
     // ---- Data protection (auth cookies, antiforgery, submission tokens) survives restarts ----
     var keysPath = config["DataProtection:KeysPath"];
@@ -174,12 +177,18 @@ try
         Console.WriteLine(output);
         return 0;
     }
+    if (await TakeoffXpressModule.RunTakeoffXpressCommandAsync(app.Services, args) is { } takeoffOutput)
+    {
+        Console.WriteLine(takeoffOutput);
+        return 0;
+    }
 
     using (var scope = app.Services.CreateScope())
     {
         await scope.ServiceProvider.GetRequiredService<DbInitializer>().InitializeAsync();
     }
     await BidAggregatorModule.InitializeBidAggregatorAsync(app.Services, env, app.Logger);
+    await TakeoffXpressModule.InitializeTakeoffXpressAsync(app.Services, env, app.Logger);
 
     app.UseForwardedHeaders();
     app.UseExceptionHandler();
@@ -203,6 +212,7 @@ try
     app.UseRateLimiter();
     app.UseAuthentication();
     BidAggregatorModule.UseBidAggregator(app);
+    TakeoffXpressModule.UseTakeoffXpress(app);
     app.UseAuthorization();
     app.MapControllers();
 

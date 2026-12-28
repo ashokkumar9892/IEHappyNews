@@ -1,4 +1,5 @@
-# Builds and deploys the IE Happy News API (iehappynews-api), which also hosts BidAggregator under /api/bid.
+# Builds and deploys the IE Happy News API (iehappynews-api), which also hosts BidAggregator under /api/bid
+# and TakeoffXpress under /api/takeoff (TAKEOFFXPRESS_DEPLOYMENT.md; pass -TakeoffSiteUrl the first time to switch it on).
 #
 # Needs: .NET 10 SDK and the Azure CLI, signed in (az login). Run from the repo root:
 #
@@ -12,7 +13,8 @@ param(
     [string]$ResourceGroup = "TradeAlgoResource",
     [string]$AppName = "iehappynews-api",
     [string]$OldApp = "bidaggregator-api",
-    [string]$BidSiteUrl = "https://bidaggregator.netlify.app"
+    [string]$BidSiteUrl = "https://bidaggregator.netlify.app",
+    [string]$TakeoffSiteUrl = ""
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -68,8 +70,26 @@ if (-not $hasMail -and -not $current.ContainsKey("BidAggregator__Email__SaveToFo
     $add += @{ name = "BidAggregator__Email__SaveToFolder"; value = "true"; slotSetting = $false }
     $add += @{ name = "BidAggregator__Email__Folder"; value = "/home/data/bidaggregator/outbox"; slotSetting = $false }
 }
+
+# ---- TakeoffXpress settings (only the missing ones, and only once it has a website address) ----
+if ($TakeoffSiteUrl -or $current.ContainsKey("TakeoffXpress__App__PublicUrl")) {
+    $takeoff = [ordered]@{
+        "App__PublicUrl"       = $TakeoffSiteUrl
+        "App__WebhookPassword" = New-Secret 24
+        # Under /home but outside wwwroot, so a deployment never touches the plans.
+        "Storage__PlansPath"   = "/home/data/takeoffxpress/plans"
+    }
+    if (-not $current.ContainsKey("TakeoffXpress__Email__Host")) {
+        Write-Warning "No mail server for TakeoffXpress: lists are saved in /home/data/takeoffxpress/outbox and NOT sent. Set TakeoffXpress__Email__Host later."
+        $takeoff["Email__SaveToFolder"] = "true"
+        $takeoff["Email__Folder"] = "/home/data/takeoffxpress/outbox"
+    }
+    foreach ($k in $takeoff.Keys) {
+        if (-not $current.ContainsKey("TakeoffXpress__$k")) { $add += @{ name = "TakeoffXpress__$k"; value = $takeoff[$k]; slotSetting = $false } }
+    }
+}
 if ($add.Count -gt 0) {
-    Write-Host "Adding $($add.Count) BidAggregator setting(s) to $AppName (the newspaper's settings are not changed)..."
+    Write-Host "Adding $($add.Count) BidAggregator and TakeoffXpress setting(s) to $AppName (the newspaper's settings are not changed)..."
     # Passed as a file: passwords can contain characters (; & ^) that the command line would break.
     $settingsFile = Join-Path $env:TEMP "iehn-bidagg-settings.json"
     ConvertTo-Json -InputObject @($add) | Set-Content -Path $settingsFile -Encoding UTF8
@@ -101,3 +121,4 @@ Write-Host ""
 Write-Host "Deployed: $api" -ForegroundColor Green
 Write-Host "Check:  $api/api/health  -> ok (newspaper)"
 Write-Host "        $api/api/bid/auth/me  -> 401 (BidAggregator is on). 404 means its settings are missing."
+Write-Host "        $api/api/takeoff/auth/me  -> 401 (TakeoffXpress is on). 404 means it is not switched on."

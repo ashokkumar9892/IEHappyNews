@@ -1,0 +1,173 @@
+using Microsoft.EntityFrameworkCore;
+using TakeoffXpress.Api.Data;
+
+namespace TakeoffXpress.Api.Services;
+
+/// <summary>The steps that happen by themselves: count new jobs, tell the checkers, send approved lists.</summary>
+public class PipelineService(TakeoffDbContext db, IEnumerable<IPlanCounter> counters, PlanStore store, ITakeoffMailSender mail, TakeoffSettings settings, TimeProvider clock, ILogger<PipelineService> logger)
+{
+    private DateTime Now => clock.GetUtcNow().UtcDateTime;
+    private static readonly TimeSpan CountLimit = TimeSpan.FromMinutes(25), Lease = TimeSpan.FromMinutes(45);
+
+    /// <summary>Counts the oldest waiting job. Returns false when there is none.</summary>
+    public async Task<bool> CountNextAsync(CancellationToken ct = default)
+    {
+        var now = Now;
+        var waiting = db.Jobs.Where(j => j.Status == JobStatus.Queued || (j.Status == JobStatus.Counting && j.LeaseUntil < now));
+        if (await waiting.OrderBy(j => j.Id).Select(j => (int?)j.Id).FirstOrDefaultAsync(ct) is not { } id) return false;
+        var until = now + Lease;
+        if (await waiting.Where(j => j.Id == id).ExecuteUpdateAsync(s => s.SetProperty(j => j.Status, JobStatus.Counting).SetProperty(j => j.LeaseUntil, until), ct) == 0) return true;
+        try
+        {
+            await CountAsync(id, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Shutting down: let the next start pick it up at once.
+            await db.Jobs.Where(j => j.Id == id && j.Status == JobStatus.Counting && j.LeaseUntil == until)
+                .ExecuteUpdateAsync(s => s.SetProperty(j => j.Status, JobStatus.Queued), CancellationToken.None);
+            throw;
+        }
+        return true;
+    }
+
+    private async Task CountAsync(int id, CancellationToken ct)
+    {
+        var files = await db.PlanFiles.AsNoTracking().Where(f => f.JobId == id).OrderBy(f => f.Id).ToListAsync(ct);
+        var devices = await db.Devices.AsNoTracking().OrderBy(d => d.Sort).ToListAsync(ct);
+        var plans = new List<PlanDocument>();
+        foreach (var f in files) plans.Add(new PlanDocument(f.Name, await store.ReadAsync(f.StoredName, ct)));
+
+        var runs = await db.CountRuns.Include(r => r.Lines).Where(r => r.JobId == id).ToListAsync(ct);
+        var todo = new Dictionary<Task<CountResult>, CountRun>();
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(CountLimit);
+        foreach (var counter in counters)
+        {
+            var run = runs.FirstOrDefault(r => r.Counter == counter.Name);
+            if (run is null) db.CountRuns.Add(run = new CountRun { JobId = id, Counter = counter.Name });
+            else if (run.Status == RunStatus.Succeeded) continue;
+            (run.Status, run.Model, run.Error) = (RunStatus.Pending, counter.Model, null);
+            todo.Add(counter.IsConfigured ? Task.Run(() => counter.CountAsync(plans, devices, limit.Token), ct) : Task.FromException<CountResult>(new CountException("Not set up yet: it has no API key.")), run);
+        }
+        // Each count is saved as soon as it arrives, so a restart never pays for it twice.
+        await foreach (var done in Task.WhenEach(todo.Keys))
+        {
+            var run = todo[done];
+            run.FinishedAt = Now;
+            try
+            {
+                var result = await done;
+                (run.Status, run.Notes, run.Lines) = (RunStatus.Succeeded, result.Notes, result.Lines);
+            }
+            catch (Exception e) when (!ct.IsCancellationRequested)
+            {
+                if (e is not CountException) logger.LogError(e, "{Counter} failed to count TakeoffXpress job {Job}", run.Counter, id);
+                (run.Status, run.Error) = (RunStatus.Failed, Text.Cut(e switch
+                {
+                    CountException => e.Message,
+                    OperationCanceledException => "It took too long.",
+                    _ => "It could not be reached or gave an error. The server log has the details."
+                }, 500));
+            }
+            await db.SaveChangesAsync(ct);
+        }
+
+        var job = await db.Jobs.Include(j => j.Runs).ThenInclude(r => r.Lines).Include(j => j.Lines).Include(j => j.Materials).AsSplitQuery().FirstAsync(j => j.Id == id, ct);
+        Comparison.Apply(job, Comparison.Compare(job.Runs));
+        MaterialBuilder.Rebuild(job, await db.Recipes.AsNoTracking().ToListAsync(ct), await db.Materials.AsNoTracking().ToListAsync(ct));
+        (job.Status, job.LeaseUntil, job.CountedAt, job.UpdatedAt) = (JobStatus.Review, null, Now, Now);
+        job.Events.Add(new JobEvent { At = Now, Actor = "system", Text = $"Counted by {job.Runs.Count(r => r.Status == RunStatus.Succeeded)} of {Comparison.Programs} programs; {job.Lines.Count(JobService.NeedsAnswer)} lines flagged" });
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task NotifyCheckersAsync(CancellationToken ct = default)
+    {
+        var jobs = await db.Jobs.Include(j => j.Lines).Include(j => j.Runs).Include(j => j.SupplyHouse).AsSplitQuery()
+            .Where(j => j.Status == JobStatus.Review && j.CountedAt != null && j.CheckersNotifiedAt == null).ToListAsync(ct);
+        if (jobs.Count == 0) return;
+        var checkers = await db.Users.Where(u => u.Role == UserRole.Checker && u.IsActive).Select(u => u.Email!).ToListAsync(ct);
+        foreach (var job in jobs)
+        {
+            var flagged = job.Lines.Count(JobService.NeedsAnswer);
+            var text = $"{job.ProjectName} from {job.SupplyHouse?.Name ?? "an unknown sender"} is counted and waiting for you.\n\n{flagged} of {job.Lines.Count} lines need an answer. " +
+                       $"{job.Runs.Count(r => r.Status == RunStatus.Succeeded)} of {Comparison.Programs} programs counted it.\n\n{settings.PublicUrl}/jobs/{job.Id}\n";
+            var html = $"<p style=\"font-family:Arial,sans-serif;white-space:pre-line\">{System.Net.WebUtility.HtmlEncode(text)}</p>";
+            job.CheckersNotifiedAt = Now;
+            await db.SaveChangesAsync(ct); // first, so a mail problem never sends the same notice over and over
+            foreach (var to in checkers)
+                try { await mail.SendAsync(new Mail(to, $"Ready to check: {job.ProjectName} ({job.Reference})", text, html), ct); }
+                catch (Exception e) when (e is not OperationCanceledException) { logger.LogError(e, "Could not tell a checker about TakeoffXpress job {Job}", job.Id); }
+        }
+    }
+
+    /// <summary>Sends the lists of approved jobs. A list that fails is tried again; one that went out is not sent twice.</summary>
+    public async Task SendApprovedAsync(CancellationToken ct = default)
+    {
+        var now = Now;
+        foreach (var id in await db.Jobs.Where(j => j.Status == JobStatus.Approved && j.NextSendAt <= now).OrderBy(j => j.Id).Select(j => j.Id).ToListAsync(ct))
+        {
+            // Taking the job moves its next try ahead, so another server does not send it too.
+            if (await db.Jobs.Where(j => j.Id == id && j.Status == JobStatus.Approved && j.NextSendAt <= now).ExecuteUpdateAsync(s => s.SetProperty(j => j.NextSendAt, now.AddMinutes(5)), ct) == 0) continue;
+            db.ChangeTracker.Clear();
+            var job = await db.Jobs.Include(j => j.SupplyHouse).Include(j => j.Lines).Include(j => j.Materials).AsSplitQuery().FirstAsync(j => j.Id == id, ct);
+            var devices = await db.Devices.AsNoTracking().ToDictionaryAsync(d => d.Code, ct);
+            try
+            {
+                if (job.SupplierSentAt is null)
+                {
+                    await mail.SendAsync(Lists.SupplyHouseMail(job, devices), ct);
+                    job.SupplierSentAt = Now;
+                    job.Events.Add(new JobEvent { At = Now, Actor = "system", Text = $"List to price sent to {job.SupplyHouse!.Email}" });
+                    await db.SaveChangesAsync(ct);
+                }
+                if (job.ContractorEmail is not null && job.ContractorSentAt is null)
+                {
+                    await mail.SendAsync(Lists.ContractorMail(job, devices), ct);
+                    job.ContractorSentAt = Now;
+                    job.Events.Add(new JobEvent { At = Now, Actor = "system", Text = $"Quantities sent to {job.ContractorEmail}" });
+                }
+                (job.Status, job.SendError, job.NextSendAt, job.UpdatedAt) = (JobStatus.Sent, null, null, Now);
+            }
+            catch (Exception e) when (e is not (OperationCanceledException or DbUpdateException))
+            {
+                logger.LogError(e, "Could not send the lists of TakeoffXpress job {Job}; it will try again", id);
+                job.SendError = Text.Cut(e.Message, 500);
+            }
+            await db.SaveChangesAsync(ct);
+        }
+    }
+}
+
+public class PipelineWorker(IServiceScopeFactory scopes, TakeoffConfig config, ILogger<PipelineWorker> logger) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken ct)
+    {
+        if (!config.GetValue("Worker:Enabled", true)) return;
+        // Two loops, so a long count never holds up sending.
+        await Task.WhenAll(
+            LoopAsync(async p => { while (await p.CountNextAsync(ct)) { } }, ct),
+            LoopAsync(async p => { await p.NotifyCheckersAsync(ct); await p.SendApprovedAsync(ct); }, ct));
+    }
+
+    private async Task LoopAsync(Func<PipelineService, Task> step, CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(config.GetValue("Worker:IntervalSeconds", 15)));
+        try
+        {
+            do
+            {
+                try
+                {
+                    using var scope = scopes.CreateScope();
+                    await step(scope.ServiceProvider.GetRequiredService<PipelineService>());
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    logger.LogError(e, "The TakeoffXpress worker failed; it will try again");
+                }
+            } while (await timer.WaitForNextTickAsync(ct));
+        }
+        catch (OperationCanceledException) { /* shutting down */ }
+    }
+}

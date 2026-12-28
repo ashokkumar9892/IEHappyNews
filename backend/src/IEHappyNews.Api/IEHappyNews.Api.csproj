@@ -21,6 +21,8 @@
     <ProjectReference Include="..\IEHappyNews.Core\IEHappyNews.Core.csproj" />
     <!-- BidAggregator runs in this API under /api/bid; it adds nothing unless its BidAggregator__ settings are present. -->
     <ProjectReference Include="..\BidAggregator.Api\BidAggregator.Api.csproj" />
+    <!-- TakeoffXpress, the same way, under /api/takeoff -->
+    <ProjectReference Include="..\TakeoffXpress.Api\TakeoffXpress.Api.csproj" />
   </ItemGroup>
 
 </Project>
