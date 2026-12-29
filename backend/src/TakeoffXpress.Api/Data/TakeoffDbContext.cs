@@ -19,8 +19,6 @@ public class TakeoffDbContext(DbContextOptions<TakeoffDbContext> options) : Iden
     public DbSet<MaterialLine> MaterialLines => Set<MaterialLine>();
     public DbSet<JobEvent> JobEvents => Set<JobEvent>();
     public DbSet<Device> Devices => Set<Device>();
-    public DbSet<Material> Materials => Set<Material>();
-    public DbSet<RecipeLine> Recipes => Set<RecipeLine>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder b)
     {
@@ -29,6 +27,7 @@ public class TakeoffDbContext(DbContextOptions<TakeoffDbContext> options) : Iden
         b.Properties<UserRole>().HaveConversion<string>().HaveMaxLength(20);
         b.Properties<JobStatus>().HaveConversion<string>().HaveMaxLength(20);
         b.Properties<RunStatus>().HaveConversion<string>().HaveMaxLength(20);
+        b.Properties<MaterialList>().HaveConversion<string>().HaveMaxLength(10);
     }
 
     private sealed class UtcConverter() : ValueConverter<DateTime, DateTime>(
@@ -61,6 +60,11 @@ public class TakeoffDbContext(DbContextOptions<TakeoffDbContext> options) : Iden
             e.HasIndex(x => x.ExternalId).IsUnique().HasFilter("[ExternalId] IS NOT NULL");
             e.HasIndex(x => x.Status);
             e.Property(x => x.SendError).HasMaxLength(500);
+            e.Property(x => x.JobAddress).HasMaxLength(300);
+            foreach (var detail in new[] { nameof(Job.DeviceStyle), nameof(Job.BoxType), nameof(Job.WiringMethod), nameof(Job.RecessedType), nameof(Job.FixturesBy) }) e.Property(detail).HasMaxLength(150);
+            e.Property(x => x.ListNotes).HasMaxLength(4000);
+            e.Property(x => x.ListModel).HasMaxLength(150);
+            e.Property(x => x.ListError).HasMaxLength(500);
             e.HasOne(x => x.SupplyHouse).WithMany().HasForeignKey(x => x.SupplyHouseId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Checker).WithMany().HasForeignKey(x => x.CheckerId).OnDelete(DeleteBehavior.Restrict);
             // Nothing goes out without an approval, whatever the code does.
@@ -86,6 +90,8 @@ public class TakeoffDbContext(DbContextOptions<TakeoffDbContext> options) : Iden
             e.Property(x => x.DeviceCode).HasMaxLength(40);
             e.Property(x => x.Description).HasMaxLength(200);
             e.Property(x => x.Note).HasMaxLength(500);
+            e.Property(x => x.Contents).HasMaxLength(400);
+            e.Property(x => x.Sheet).HasMaxLength(60);
         });
         b.Entity<ReviewLine>(e =>
         {
@@ -93,12 +99,17 @@ public class TakeoffDbContext(DbContextOptions<TakeoffDbContext> options) : Iden
             e.Property(x => x.DeviceCode).HasMaxLength(40);
             e.Property(x => x.Description).HasMaxLength(200);
             e.Property(x => x.Flag).HasMaxLength(1000);
+            e.Property(x => x.Contents).HasMaxLength(400);
+            e.Property(x => x.Sheet).HasMaxLength(60);
         });
         b.Entity<MaterialLine>(e =>
         {
             e.Ignore(x => x.Quantity);
             e.Property(x => x.Description).HasMaxLength(200);
             e.Property(x => x.Unit).HasMaxLength(10);
+            e.Property(x => x.Category).HasMaxLength(20);
+            e.Property(x => x.DeviceCode).HasMaxLength(40);
+            e.Property(x => x.Note).HasMaxLength(300);
         });
         b.Entity<JobEvent>(e =>
         {
@@ -111,19 +122,6 @@ public class TakeoffDbContext(DbContextOptions<TakeoffDbContext> options) : Iden
             e.Property(x => x.Name).HasMaxLength(80);
             e.Property(x => x.Hint).HasMaxLength(300);
             e.HasData(Catalog.Devices);
-        });
-        b.Entity<Material>(e =>
-        {
-            e.Property(x => x.Description).HasMaxLength(200);
-            e.Property(x => x.Unit).HasMaxLength(10);
-            e.HasData(Catalog.Materials);
-        });
-        b.Entity<RecipeLine>(e =>
-        {
-            e.HasKey(x => new { x.DeviceCode, x.MaterialId });
-            e.HasOne<Device>().WithMany().HasForeignKey(x => x.DeviceCode);
-            e.HasOne<Material>().WithMany().HasForeignKey(x => x.MaterialId);
-            e.HasData(Catalog.Recipes);
         });
     }
 }

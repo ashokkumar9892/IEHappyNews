@@ -48,6 +48,13 @@ is missing, it is off (`/api/takeoff/...` answers 404) and the other application
    it, in `TakeoffXpress__App__InboundAddress`. Postmark accepts up to 35 MB of attachments; bigger sets go in through *Add plans*.
 8. **Outgoing email.** Set the `Email__` settings and remove `TakeoffXpress__Email__SaveToFolder`. Set up SPF, DKIM and DMARC first.
 
+## Updating
+
+If `takeoff_schema.sql` has changed, run it on the live database **before** deploying the API. It can be run again safely, it only adds,
+and the API that is still running keeps working. Then deploy the API, then push the website.
+
+`Recipes` and `Materials` in the `takeoff` schema are from the first version and are no longer used.
+
 ## Settings on iehappynews-api
 
 | Setting (each starts with `TakeoffXpress__`) | Notes |
@@ -61,7 +68,7 @@ is missing, it is off (`/api/takeoff/...` answers 404) and the other application
 | `Email__Host`, `__Port`, `__Username`, `__Password`, `__From` | any SMTP provider |
 | `Email__SaveToFolder`, `Email__Folder` | test mode: emails are saved as files, not sent |
 
-Plans are sent to Anthropic, OpenAI and Google to be counted. Claude Opus 5.6 needs 30-day data retention on the Anthropic
+Plans are sent to Anthropic, OpenAI and Google to be counted, and the approved count and job details to one of them to make the lists. Claude Opus 5.6 needs 30-day data retention on the Anthropic
 account. Tell the supply house and contractors this before the pilot.
 
 ## Backups

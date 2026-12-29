@@ -101,10 +101,8 @@ public class InboundMailController(TakeoffSettings settings, IntakeService intak
 public record SupplyHouseRequest(string Name, string Email, string? Senders, decimal FeePercent, decimal CheckerSharePercent, bool IsActive);
 public record AccountRequest(string Email, string Name, UserRole Role);
 public record ActiveRequest(bool IsActive);
-public record MaterialRequest(string Description, string? Unit, decimal OrderMultiple);
-public record RecipePart(int MaterialId, decimal Quantity);
 
-/// <summary>Supply houses and accounts, for administrators; recipes, for everyone on staff.</summary>
+/// <summary>Supply houses and accounts, for administrators.</summary>
 [ApiController, Route("api/takeoff"), Authorize(Policy = Policies.Staff), ValidateCsrf, ApiExplorerSettings(IgnoreApi = true)]
 public class SetupController(TakeoffDbContext db, AccountSetup accounts, CurrentUser current, TakeoffSettings settings, IEnumerable<IPlanCounter> counters) : ControllerBase
 {
@@ -157,41 +155,5 @@ public class SetupController(TakeoffDbContext db, AccountSetup accounts, Current
     public IActionResult Setup() => Ok(new { settings.InboundAddress, MailWebhook = settings.WebhookPassword is not null, Counters = counters.Select(c => new { c.Name, c.Model, c.IsConfigured }) });
 
     [HttpGet("catalog")]
-    public async Task<IActionResult> GetCatalog(CancellationToken ct) => Ok(new
-    {
-        Devices = await db.Devices.AsNoTracking().OrderBy(d => d.Sort).ToListAsync(ct), Materials = await db.Materials.AsNoTracking().OrderBy(m => m.Id).ToListAsync(ct),
-        Recipes = await db.Recipes.AsNoTracking().OrderBy(r => r.MaterialId).ToListAsync(ct)
-    });
-
-    [HttpPost("materials")]
-    public Task<IActionResult> AddMaterial(MaterialRequest r, CancellationToken ct) => SaveMaterial(null, r, ct);
-
-    [HttpPut("materials/{id:int}")]
-    public Task<IActionResult> UpdateMaterial(int id, MaterialRequest r, CancellationToken ct) => SaveMaterial(id, r, ct);
-
-    private async Task<IActionResult> SaveMaterial(int? id, MaterialRequest r, CancellationToken ct)
-    {
-        var m = id is null ? new Material() : await db.Materials.FindAsync([id], ct) ?? throw new AppException("Material not found.", 404);
-        if (r.OrderMultiple is < 0.01m or > 100_000) throw new AppException("\"Sold by\" must be more than zero.");
-        (m.Description, m.Unit, m.OrderMultiple) = (Text.Cut(r.Description, 200) ?? throw new AppException("Describe the material."), Text.Cut(r.Unit, 10) ?? "ea", r.OrderMultiple);
-        if (id is null) db.Materials.Add(m);
-        await db.SaveChangesAsync(ct);
-        return Ok(m);
-    }
-
-    /// <summary>Applies to jobs from their next change on. Lists already approved stay as they were.</summary>
-    [HttpPut("recipes/{device}")]
-    public async Task<IActionResult> SaveRecipe(string device, List<RecipePart> parts, CancellationToken ct)
-    {
-        if (device == Catalog.Other || !await db.Devices.AnyAsync(d => d.Code == device, ct)) throw new AppException("Device not found.", 404);
-        if (parts.Any(p => p.Quantity is <= 0 or > 10_000) || parts.DistinctBy(p => p.MaterialId).Count() != parts.Count) throw new AppException("List each material once, with a number above zero.");
-        var ids = parts.Select(p => p.MaterialId).ToList();
-        if (await db.Materials.CountAsync(m => ids.Contains(m.Id), ct) != ids.Count) throw new AppException("Material not found.", 404);
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        await db.Recipes.Where(x => x.DeviceCode == device).ExecuteDeleteAsync(ct);
-        db.Recipes.AddRange(parts.Select(p => new RecipeLine { DeviceCode = device, MaterialId = p.MaterialId, Quantity = p.Quantity }));
-        await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
-        return NoContent();
-    }
+    public async Task<IActionResult> GetCatalog(CancellationToken ct) => Ok(new { Devices = await db.Devices.AsNoTracking().OrderBy(d => d.Sort).ToListAsync(ct) });
 }

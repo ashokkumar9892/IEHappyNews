@@ -9,13 +9,31 @@ public enum JobStatus
 {
     /// <summary>Waiting for a person to look at it before any counting is paid for.</summary>
     Held,
-    Queued, Counting, Review,
+    Queued, Counting,
+    /// <summary>Counted: a checker corrects the count and approves it.</summary>
+    Review,
+    /// <summary>One program is turning the approved count into the rough and trim lists.</summary>
+    Listing,
+    /// <summary>The lists are made: a checker looks them over and approves them.</summary>
+    ListReview,
     /// <summary>Approved by a checker; the lists are going out.</summary>
     Approved,
     Sent, Ordered, Rejected
 }
 
 public enum RunStatus { Pending, Succeeded, Failed }
+
+/// <summary>The two orders of one quote: before drywall, and after drywall and paint.</summary>
+public enum MaterialList { Rough, Trim }
+
+/// <summary>One kind of opening: a box of a gang size with exactly what is in it, or a fixture location.</summary>
+public interface IOpening
+{
+    string DeviceCode { get; set; }
+    string Description { get; }
+    int Gang { get; }
+    string Contents { get; set; }
+}
 
 public class TakeoffUser : IdentityUser
 {
@@ -54,10 +72,29 @@ public class Job
     public string? ExternalId { get; set; }
     public DateTime ReceivedAt { get; set; }
 
-    /// <summary>Set while one server is counting this job; another may take over after it passes.</summary>
+    // Job details for the material lists. An empty one makes its lines VERIFY.
+    public string? JobAddress { get; set; }
+    public DateOnly? QuoteDate { get; set; }
+    public DateOnly? RoughDate { get; set; }
+    public DateOnly? TrimDate { get; set; }
+    public string? DeviceStyle { get; set; }
+    public string? BoxType { get; set; }
+    public string? WiringMethod { get; set; }
+    public string? RecessedType { get; set; }
+    public int? SquareFootage { get; set; }
+    public string? FixturesBy { get; set; }
+
+    /// <summary>Set while one server is counting this job or making its lists; another may take over after it passes.</summary>
     public DateTime? LeaseUntil { get; set; }
     public DateTime? CountedAt { get; set; }
     public DateTime? CheckersNotifiedAt { get; set; }
+
+    public DateTime? CountApprovedAt { get; set; }
+    /// <summary>What must be confirmed before ordering, one item a line.</summary>
+    public string? ListNotes { get; set; }
+    /// <summary>Which program made the lists.</summary>
+    public string? ListModel { get; set; }
+    public string? ListError { get; set; }
 
     public string? CheckerId { get; set; }
     public TakeoffUser? Checker { get; set; }
@@ -118,7 +155,7 @@ public class CountRun
     public List<CountLine> Lines { get; set; } = [];
 }
 
-public class CountLine
+public class CountLine : IOpening
 {
     public int Id { get; set; }
     public int CountRunId { get; set; }
@@ -126,20 +163,31 @@ public class CountLine
     public string DeviceCode { get; set; } = "";
     /// <summary>Only for devices outside the catalog.</summary>
     public string Description { get; set; } = "";
+    /// <summary>1 to 6 for a gang box; 0 for a fixture or anything else without one, or when the plan does not show it.</summary>
+    public int Gang { get; set; }
+    /// <summary>What is in one opening, as "code:number" pairs. Empty when it is one of DeviceCode.</summary>
+    public string Contents { get; set; } = "";
+    public string? Sheet { get; set; }
+    /// <summary>Openings, not devices: a 4-gang box with 4 switches is one.</summary>
     public int Quantity { get; set; }
     public bool Unsure { get; set; }
     public string? Note { get; set; }
 }
 
-/// <summary>The count the checker works on: one device in one room.</summary>
-public class ReviewLine
+/// <summary>The count the checker works on: one kind of opening in one room.</summary>
+public class ReviewLine : IOpening
 {
     public int Id { get; set; }
     public int JobId { get; set; }
     public string Room { get; set; } = "";
     public string DeviceCode { get; set; } = "";
     public string Description { get; set; } = "";
-    /// <summary>Null when the programs disagree with no majority: the checker has to enter a number.</summary>
+    /// <summary>1 to 6 for a gang box; 0 for a fixture or anything else without one, or when the plan does not show it.</summary>
+    public int Gang { get; set; }
+    /// <summary>What is in one opening, as "code:number" pairs. Empty when it is one of DeviceCode.</summary>
+    public string Contents { get; set; } = "";
+    public string? Sheet { get; set; }
+    /// <summary>Openings. Null when the programs disagree with no majority: the checker has to enter a number.</summary>
     public int? Quantity { get; set; }
     /// <summary>Why a person must look at this line. Null when all programs agree.</summary>
     public string? Flag { get; set; }
@@ -151,8 +199,19 @@ public class MaterialLine
 {
     public int Id { get; set; }
     public int JobId { get; set; }
-    /// <summary>Null for a line that is not in the materials catalog.</summary>
+    /// <summary>From before the rough and trim lists. Nothing sets it now.</summary>
     public int? MaterialId { get; set; }
+    /// <summary>Null only on lists made before rough and trim were separate.</summary>
+    public MaterialList? List { get; set; }
+    public int Sort { get; set; }
+    /// <summary>One of the categories in MasterCommand; empty on a line the checker added.</summary>
+    public string Category { get; set; } = "";
+    /// <summary>The counted device this line is, so that code can check the list against the approved count.</summary>
+    public string DeviceCode { get; set; } = "";
+    public int Gang { get; set; }
+    public string? Note { get; set; }
+    public bool Verify { get; set; }
+    public bool EstimateOnly { get; set; }
     public string Description { get; set; } = "";
     public string Unit { get; set; } = "ea";
     public decimal Calculated { get; set; }
@@ -177,21 +236,4 @@ public class Device
     public string Name { get; set; } = "";
     public string Hint { get; set; } = "";
     public int Sort { get; set; }
-}
-
-public class Material
-{
-    public int Id { get; set; }
-    public string Description { get; set; } = "";
-    public string Unit { get; set; } = "ea";
-    /// <summary>Sold in multiples of this: 250 for a 250 ft coil. Totals are rounded up to it.</summary>
-    public decimal OrderMultiple { get; set; } = 1m;
-}
-
-/// <summary>How much of a material one device needs.</summary>
-public class RecipeLine
-{
-    public string DeviceCode { get; set; } = "";
-    public int MaterialId { get; set; }
-    public decimal Quantity { get; set; }
 }

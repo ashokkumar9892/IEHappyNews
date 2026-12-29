@@ -68,6 +68,28 @@ public class PlanStore(string folder)
         return name;
     }
 
+    public const long MostBytes = 60_000_000;
+    // The account's id is part of the name, so nobody can add to or use someone else's upload.
+    private string UploadPath(string userId, Guid upload) => Path.Combine(folder, "uploads", $"{Path.GetFileName(userId)}_{upload:N}.part");
+
+    public async Task AddPieceAsync(string userId, Guid upload, long offset, byte[] piece, CancellationToken ct)
+    {
+        var path = UploadPath(userId, upload);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        if (offset == 0)
+            foreach (var old in Directory.EnumerateFiles(Path.GetDirectoryName(path)!, "*.part").Where(f => File.GetLastWriteTimeUtc(f) < DateTime.UtcNow.AddDays(-1))) File.Delete(old); // never finished
+        await using var file = new FileStream(path, FileMode.OpenOrCreate, FileAccess.Write);
+        if (offset < 0 || offset > file.Length) throw new AppException("Part of the upload is missing. Please try again.", 409);
+        if (offset + piece.Length > MostBytes) throw new AppException("That file is over 60 MB.", 413);
+        file.SetLength(offset);
+        file.Position = offset;
+        await file.WriteAsync(piece, ct);
+    }
+
+    public async Task<byte[]> ReadUploadAsync(string userId, Guid upload, CancellationToken ct) =>
+        UploadPath(userId, upload) is var path && File.Exists(path) ? await File.ReadAllBytesAsync(path, ct) : throw new AppException("The upload is incomplete. Please try again.");
+    public void DeleteUpload(string userId, Guid upload) => File.Delete(UploadPath(userId, upload));
+
     public Task<byte[]> ReadAsync(string storedName, CancellationToken ct) => File.ReadAllBytesAsync(PathOf(storedName), ct);
     public string PathOf(string storedName) => Path.Combine(folder, Path.GetFileName(storedName));
     public void Delete(string storedName) => File.Delete(PathOf(storedName));

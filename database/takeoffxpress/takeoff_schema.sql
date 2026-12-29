@@ -645,3 +645,457 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    ALTER TABLE [takeoff].[ReviewLines] ADD [Contents] nvarchar(400) NOT NULL DEFAULT N'';
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    ALTER TABLE [takeoff].[ReviewLines] ADD [Gang] int NOT NULL DEFAULT 0;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    ALTER TABLE [takeoff].[ReviewLines] ADD [Sheet] nvarchar(60) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    ALTER TABLE [takeoff].[MaterialLines] ADD [Category] nvarchar(20) NOT NULL DEFAULT N'';
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    ALTER TABLE [takeoff].[MaterialLines] ADD [DeviceCode] nvarchar(40) NOT NULL DEFAULT N'';
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    ALTER TABLE [takeoff].[MaterialLines] ADD [EstimateOnly] bit NOT NULL DEFAULT CAST(0 AS bit);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    ALTER TABLE [takeoff].[MaterialLines] ADD [Gang] int NOT NULL DEFAULT 0;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    ALTER TABLE [takeoff].[MaterialLines] ADD [List] nvarchar(10) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    ALTER TABLE [takeoff].[MaterialLines] ADD [Note] nvarchar(300) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    ALTER TABLE [takeoff].[MaterialLines] ADD [Sort] int NOT NULL DEFAULT 0;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    ALTER TABLE [takeoff].[MaterialLines] ADD [Verify] bit NOT NULL DEFAULT CAST(0 AS bit);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    ALTER TABLE [takeoff].[Jobs] ADD [BoxType] nvarchar(150) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    ALTER TABLE [takeoff].[Jobs] ADD [CountApprovedAt] datetime2 NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    ALTER TABLE [takeoff].[Jobs] ADD [DeviceStyle] nvarchar(150) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    ALTER TABLE [takeoff].[Jobs] ADD [FixturesBy] nvarchar(150) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    ALTER TABLE [takeoff].[Jobs] ADD [JobAddress] nvarchar(300) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    ALTER TABLE [takeoff].[Jobs] ADD [ListError] nvarchar(500) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    ALTER TABLE [takeoff].[Jobs] ADD [ListModel] nvarchar(150) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    ALTER TABLE [takeoff].[Jobs] ADD [ListNotes] nvarchar(4000) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    ALTER TABLE [takeoff].[Jobs] ADD [QuoteDate] date NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    ALTER TABLE [takeoff].[Jobs] ADD [RecessedType] nvarchar(150) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    ALTER TABLE [takeoff].[Jobs] ADD [RoughDate] date NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    ALTER TABLE [takeoff].[Jobs] ADD [SquareFootage] int NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    ALTER TABLE [takeoff].[Jobs] ADD [TrimDate] date NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    ALTER TABLE [takeoff].[Jobs] ADD [WiringMethod] nvarchar(150) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    ALTER TABLE [takeoff].[CountLines] ADD [Contents] nvarchar(400) NOT NULL DEFAULT N'';
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    ALTER TABLE [takeoff].[CountLines] ADD [Gang] int NOT NULL DEFAULT 0;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    ALTER TABLE [takeoff].[CountLines] ADD [Sheet] nvarchar(60) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N''Marked with a triangle, or D.'', [Sort] = 20
+    WHERE [Code] = N''data_jack'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Sort] = 8
+    WHERE [Code] = N''dimmer'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Sort] = 25
+    WHERE [Code] = N''disconnect'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Sort] = 24
+    WHERE [Code] = N''equipment'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Sort] = 17
+    WHERE [Code] = N''fan_ceiling'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Sort] = 18
+    WHERE [Code] = N''fan_exhaust'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N''Surface-mounted ceiling fixture.'', [Name] = N''Surface light'', [Sort] = 10
+    WHERE [Code] = N''light_ceiling'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N''Outdoor wall or soffit light. A plain WP circle without receptacle bars is usually this.'', [Sort] = 15
+    WHERE [Code] = N''light_exterior'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Sort] = 16
+    WHERE [Code] = N''light_linear'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Sort] = 12
+    WHERE [Code] = N''light_recessed'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Name] = N''Wall or vanity light'', [Sort] = 13
+    WHERE [Code] = N''light_wall'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Sort] = 27
+    WHERE [Code] = N''other'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Sort] = 26
+    WHERE [Code] = N''panel'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N''Standard 120 V receptacle, including split-wired. A quad is a 2-gang box with 2.''
+    WHERE [Code] = N''receptacle'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Sort] = 9
+    WHERE [Code] = N''sensor'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Sort] = 19
+    WHERE [Code] = N''smoke_co'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Sort] = 5
+    WHERE [Code] = N''switch_1p'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Sort] = 6
+    WHERE [Code] = N''switch_3w'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Sort] = 7
+    WHERE [Code] = N''switch_4w'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Sort] = 21
+    WHERE [Code] = N''tv_jack'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'Code', N'Hint', N'Name', N'Sort') AND [object_id] = OBJECT_ID(N'[takeoff].[Devices]'))
+        SET IDENTITY_INSERT [takeoff].[Devices] ON;
+    EXEC(N'INSERT INTO [takeoff].[Devices] ([Code], [Hint], [Name], [Sort])
+    VALUES (N''doorbell'', N''Button or chime.'', N''Doorbell'', 22),
+    (N''light_pendant'', N''Hanging fixture.'', N''Pendant or chandelier'', 11),
+    (N''light_stair'', N''Step or stair light.'', N''Stair light'', 14),
+    (N''receptacle_special'', N''Floor, USB, isolated-ground, clock or other special outlet. Say what it is in the note.'', N''Special-purpose receptacle'', 4),
+    (N''thermostat'', N''Marked T in a circle or square.'', N''Thermostat'', 23)');
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'Code', N'Hint', N'Name', N'Sort') AND [object_id] = OBJECT_ID(N'[takeoff].[Devices]'))
+        SET IDENTITY_INSERT [takeoff].[Devices] OFF;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229194359_BoxesAndLists'
+)
+BEGIN
+    INSERT INTO [takeoff].[__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261229194359_BoxesAndLists', N'10.0.16');
+END;
+
+COMMIT;
+GO
+

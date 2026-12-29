@@ -3,7 +3,7 @@ using TakeoffXpress.Api.Data;
 
 namespace TakeoffXpress.Api.Services;
 
-/// <summary>The steps that happen by themselves: count new jobs, tell the checkers, send approved lists.</summary>
+/// <summary>The steps that happen by themselves: count new jobs, make the lists of approved counts, tell the checkers, send approved lists.</summary>
 public class PipelineService(TakeoffDbContext db, IEnumerable<IPlanCounter> counters, PlanStore store, ITakeoffMailSender mail, TakeoffSettings settings, TimeProvider clock, ILogger<PipelineService> logger)
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
@@ -73,12 +73,69 @@ public class PipelineService(TakeoffDbContext db, IEnumerable<IPlanCounter> coun
             await db.SaveChangesAsync(ct);
         }
 
-        var job = await db.Jobs.Include(j => j.Runs).ThenInclude(r => r.Lines).Include(j => j.Lines).Include(j => j.Materials).AsSplitQuery().FirstAsync(j => j.Id == id, ct);
+        var job = await db.Jobs.Include(j => j.Runs).ThenInclude(r => r.Lines).Include(j => j.Lines).AsSplitQuery().FirstAsync(j => j.Id == id, ct);
         Comparison.Apply(job, Comparison.Compare(job.Runs));
-        MaterialBuilder.Rebuild(job, await db.Recipes.AsNoTracking().ToListAsync(ct), await db.Materials.AsNoTracking().ToListAsync(ct));
         (job.Status, job.LeaseUntil, job.CountedAt, job.UpdatedAt) = (JobStatus.Review, null, Now, Now);
         job.Events.Add(new JobEvent { At = Now, Actor = "system", Text = $"Counted by {job.Runs.Count(r => r.Status == RunStatus.Succeeded)} of {Comparison.Programs} programs; {job.Lines.Count(JobService.NeedsAnswer)} lines flagged" });
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Has one program turn the oldest approved count into the rough and trim lists. Returns false when there is none.</summary>
+    public async Task<bool> ListNextAsync(CancellationToken ct = default)
+    {
+        var now = Now;
+        var waiting = db.Jobs.Where(j => j.Status == JobStatus.Listing && (j.LeaseUntil == null || j.LeaseUntil < now));
+        if (await waiting.OrderBy(j => j.Id).Select(j => (int?)j.Id).FirstOrDefaultAsync(ct) is not { } id) return false;
+        var until = now + Lease;
+        if (await waiting.Where(j => j.Id == id).ExecuteUpdateAsync(s => s.SetProperty(j => j.LeaseUntil, until), ct) == 0) return true;
+        db.ChangeTracker.Clear();
+        var job = await db.Jobs.Include(j => j.Lines).Include(j => j.Materials).AsSplitQuery().FirstAsync(j => j.Id == id, ct);
+        var devices = await db.Devices.AsNoTracking().OrderBy(d => d.Sort).ToListAsync(ct);
+        MaterialResult? best = null;
+        var errors = new List<string>();
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(CountLimit);
+        try
+        {
+            // One program makes the lists. The next is asked only if it fails.
+            foreach (var counter in counters.Where(c => c.IsConfigured))
+            {
+                try
+                {
+                    best = await counter.BuildListAsync(job, devices, [], limit.Token);
+                    job.ListModel = $"{counter.Name} ({counter.Model})";
+                    if (ListCheck.Problems(job, best.Lines) is { Count: > 0 } problems)
+                    {
+                        // One more try, told exactly what does not add up. The better answer is kept, and people see what is left.
+                        var second = await counter.BuildListAsync(job, devices, problems, limit.Token);
+                        if (ListCheck.Problems(job, second.Lines).Count <= problems.Count) best = second;
+                    }
+                }
+                catch (Exception e) when (!ct.IsCancellationRequested)
+                {
+                    if (e is not CountException) logger.LogError(e, "{Counter} failed to make the lists of TakeoffXpress job {Job}", counter.Name, id);
+                    errors.Add($"{counter.Name}: {(e is CountException ? e.Message : e is OperationCanceledException ? "It took too long." : "It could not be reached or gave an error.")}");
+                }
+                if (best is not null) break;
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Shutting down: let the next start pick it up at once.
+            await db.Jobs.Where(j => j.Id == id && j.Status == JobStatus.Listing && j.LeaseUntil == until).ExecuteUpdateAsync(s => s.SetProperty(j => j.LeaseUntil, (DateTime?)null), CancellationToken.None);
+            throw;
+        }
+        if (best is not null)
+        {
+            job.Materials.Clear();
+            job.Materials.AddRange(best.Lines);
+            job.ListNotes = best.Notes;
+        }
+        (job.Status, job.LeaseUntil, job.UpdatedAt) = (JobStatus.ListReview, null, Now);
+        job.ListError = best is not null ? null : errors.Count > 0 ? Text.Cut(string.Join(" ", errors), 500) : "No program has an API key yet.";
+        job.Events.Add(new JobEvent { At = Now, Actor = "system", Text = best is null ? "The rough and trim lists could not be made" : $"Rough and trim lists made by {job.ListModel}" });
+        await db.SaveChangesAsync(ct);
+        return true;
     }
 
     public async Task NotifyCheckersAsync(CancellationToken ct = default)
@@ -144,9 +201,10 @@ public class PipelineWorker(IServiceScopeFactory scopes, TakeoffConfig config, I
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         if (!config.GetValue("Worker:Enabled", true)) return;
-        // Two loops, so a long count never holds up sending.
+        // Separate loops, so a long count never holds up a list or sending.
         await Task.WhenAll(
             LoopAsync(async p => { while (await p.CountNextAsync(ct)) { } }, ct),
+            LoopAsync(async p => { while (await p.ListNextAsync(ct)) { } }, ct),
             LoopAsync(async p => { await p.NotifyCheckersAsync(ct); await p.SendApprovedAsync(ct); }, ct));
     }
 

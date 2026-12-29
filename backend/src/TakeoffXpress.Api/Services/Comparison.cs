@@ -3,13 +3,44 @@ using TakeoffXpress.Api.Data;
 
 namespace TakeoffXpress.Api.Services;
 
-/// <summary>What makes two lines the same line: the room and the device, however each program wrote the room's name.</summary>
-public readonly record struct LineKey(string Room, string Device, string Description)
+/// <summary>What is in one opening.</summary>
+public static class Opening
 {
-    public static LineKey Of(string room, string device, string description) =>
-        new(Comparison.RoomKey(room), device, device == Catalog.Other ? Comparison.RoomKey(description) : "");
-    public static LineKey Of(CountLine l) => Of(l.Room, l.DeviceCode, l.Description);
-    public static LineKey Of(ReviewLine l) => Of(l.Room, l.DeviceCode, l.Description);
+    /// <summary>Device codes and how many of each one opening has.</summary>
+    public static List<(string Code, int Number)> Items(IOpening o) => o.Contents.Length == 0
+        ? [(o.DeviceCode, 1)]
+        : o.Contents.Split(',').Select(p => p.Split(':')).Select(p => (p[0], int.Parse(p[1]))).ToList();
+
+    /// <summary>Writes the same contents the same way every time, whatever order they came in.</summary>
+    public static void Fill(IOpening o, IEnumerable<(string Code, int Number)> items)
+    {
+        var sorted = items.GroupBy(i => i.Code).Select(g => (Code: g.Key, Number: g.Sum(i => i.Number))).OrderBy(i => Array.FindIndex(Catalog.Devices, d => d.Code == i.Code)).ToList();
+        o.DeviceCode = sorted[0].Code;
+        o.Contents = sorted is [(_, 1)] ? "" : string.Join(',', sorted.Select(i => $"{i.Code}:{i.Number}"));
+    }
+
+    /// <summary>"4-gang box: 2 x Single-pole switch, 2 x Duplex receptacle", or just "Recessed light".</summary>
+    public static string Label(IOpening o, IReadOnlyDictionary<string, Device> devices) => (o.Gang > 0 ? $"{o.Gang}-gang box: " : "") + Contents(o, devices);
+
+    public static string Contents(IOpening o, IReadOnlyDictionary<string, Device> devices) =>
+        string.Join(", ", Items(o).Select(i => (i.Number > 1 ? $"{i.Number} x " : "") + Name(i.Code, o.Description, devices)));
+
+    public static string Name(string code, string description, IReadOnlyDictionary<string, Device> devices) => code == Catalog.Other && description.Length > 0 ? description : devices[code].Name;
+
+    /// <summary>Goes in a gang box, so its box must have a size and it is installed at trim.</summary>
+    public static bool IsBoxDevice(string code) => code.StartsWith("receptacle", StringComparison.Ordinal) || code.StartsWith("switch", StringComparison.Ordinal) || code == "dimmer";
+}
+
+/// <summary>What makes two lines the same line: the room and the box setup, however each program wrote the room's name.</summary>
+public readonly record struct LineKey(string Room, int Gang, string Setup, string Description)
+{
+    private static LineKey Of(string room, IOpening o)
+    {
+        var items = Opening.Items(o);
+        return new(Comparison.RoomKey(room), o.Gang, string.Join(',', items.Select(i => $"{i.Code}:{i.Number}")), items.Any(i => i.Code == Catalog.Other) ? Comparison.RoomKey(o.Description) : "");
+    }
+    public static LineKey Of(CountLine l) => Of(l.Room, l);
+    public static LineKey Of(ReviewLine l) => Of(l.Room, l);
 }
 
 public static partial class Comparison
@@ -34,7 +65,7 @@ public static partial class Comparison
         return string.Join(' ', words);
     }
 
-    /// <summary>One line per room and device, flagged when the programs disagree or one of them was unsure.</summary>
+    /// <summary>One line per room and box setup, flagged when the programs disagree or one of them was unsure.</summary>
     public static List<ReviewLine> Compare(IReadOnlyCollection<CountRun> runs)
     {
         var counted = runs.Where(r => r.Status == RunStatus.Succeeded).OrderBy(r => r.Counter, StringComparer.Ordinal).ToList();
@@ -59,11 +90,15 @@ public static partial class Comparison
             }
             reasons.AddRange(group.Where(x => x.Line.Unsure).Select(x => $"{x.Run.Counter} was not sure{(x.Line.Note is { Length: > 0 } n ? $": {n}" : "")}").Distinct());
             var first = group.First().Line;
-            if (first.DeviceCode == Catalog.Other) reasons.Add("Not a catalog item: check the description");
+            if (Opening.Items(first).Any(i => i.Code == Catalog.Other)) reasons.Add("Not a catalog item: check the description");
+            var inside = Opening.Items(first);
+            if (first.Gang > 0 && inside.Sum(i => i.Number) > first.Gang) reasons.Add($"{inside.Sum(i => i.Number)} devices do not fit a {first.Gang}-gang box");
+            if (first.Gang == 0 && inside.Any(i => Opening.IsBoxDevice(i.Code))) reasons.Add("The gang size is not known");
             if (quantity == 0 && reasons.Count == 0) continue;
             result.Add(new ReviewLine
             {
                 Room = names[group.Key.Room], DeviceCode = first.DeviceCode, Description = first.Description, Quantity = quantity,
+                Gang = first.Gang, Contents = first.Contents, Sheet = group.Select(x => x.Line.Sheet).FirstOrDefault(x => x is not null),
                 Flag = reasons.Count == 0 ? null : Text.Cut(string.Join(". ", reasons), 1000)
             });
         }
@@ -92,36 +127,8 @@ public static partial class Comparison
                 keep.Confirmed = false;
             }
             keep.Flag = line.Flag;
+            keep.Sheet ??= line.Sheet;
         }
         foreach (var gone in old.Values.SelectMany(l => l).Where(l => l is { Confirmed: false, AddedByChecker: false })) job.Lines.Remove(gone);
     }
-}
-
-public static class MaterialBuilder
-{
-    /// <summary>Turns the count into materials, rounded up to how they are sold. The checker's own numbers and lines are kept.</summary>
-    public static void Rebuild(Job job, IReadOnlyCollection<RecipeLine> recipes, IReadOnlyCollection<Material> materials)
-    {
-        var devices = job.Lines.Where(l => l.Quantity > 0).ToList();
-        var fresh = devices.Join(recipes, l => l.DeviceCode, r => r.DeviceCode, (l, r) => (r.MaterialId, Total: l.Quantity!.Value * r.Quantity))
-            .GroupBy(x => x.MaterialId).Join(materials, g => g.Key, m => m.Id, (g, m) =>
-                new MaterialLine { MaterialId = m.Id, Description = m.Description, Unit = m.Unit, Calculated = RoundUp(g.Sum(x => x.Total), m.OrderMultiple) }).ToList();
-        fresh.AddRange(devices.Where(l => l.DeviceCode == Catalog.Other).GroupBy(l => l.Description.Trim(), StringComparer.OrdinalIgnoreCase)
-            .Select(g => new MaterialLine { Description = g.Key, Calculated = g.Sum(l => l.Quantity!.Value) }));
-
-        static string Key(MaterialLine m) => m.MaterialId?.ToString() ?? "=" + m.Description.ToLowerInvariant();
-        var existing = job.Materials.ToDictionary(Key);
-        foreach (var line in fresh)
-        {
-            if (existing.Remove(Key(line), out var mine)) (mine.Description, mine.Unit, mine.Calculated) = (line.Description, mine.MaterialId is null ? mine.Unit : line.Unit, line.Calculated);
-            else job.Materials.Add(line);
-        }
-        foreach (var left in existing.Values)
-        {
-            left.Calculated = 0;
-            if (left.Override is null or 0) job.Materials.Remove(left);
-        }
-    }
-
-    public static decimal RoundUp(decimal total, decimal multiple) => multiple <= 0 ? total : Math.Ceiling(total / multiple) * multiple;
 }

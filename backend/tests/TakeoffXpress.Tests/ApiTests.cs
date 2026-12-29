@@ -127,13 +127,21 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         return id;
     }
     public Task CountAsync() => WithAsync<PipelineService>(async p => { while (await p.CountNextAsync()) { } });
+    public Task ListAsync() => WithAsync<PipelineService>(async p => { while (await p.ListNextAsync()) { } });
+
+    /// <summary>The checker approves the count, and one program makes the lists.</summary>
+    public async Task ApproveCountAsync(int id)
+    {
+        (await Checker.PostAsJsonAsync($"/api/takeoff/jobs/{id}/count/approve", new { acceptMissingCounts = false })).EnsureSuccessStatusCode();
+        await ListAsync();
+    }
     public Task SendAsync() => WithAsync<PipelineService>(async p => { await p.NotifyCheckersAsync(); await p.SendApprovedAsync(); });
 
     /// <summary>A job that arrived by email and has been counted. Kitchen receptacles are flagged; the rest agrees.</summary>
     public async Task<int> CountedJobAsync()
     {
         var name = $"Project {Interlocked.Increment(ref count)}";
-        for (var i = 0; i < 3; i++) (Counters[i].Fail, Counters[i].Lines) = (null, [("Kitchen", "receptacle", i == 1 ? 5 : 4), ("Hall", "switch_1p", 2)]);
+        for (var i = 0; i < 3; i++) (Counters[i].Fail, Counters[i].FailLists, Counters[i].WrongLists, Counters[i].Lines) = (null, null, 0, [("Kitchen", "receptacle", i == 1 ? 5 : 4), ("Hall", "switch_1p", 2)]);
         (await MailInAsync("Fwd: " + name, file: Pdf)).EnsureSuccessStatusCode();
         await CountAsync();
         return await IdOfAsync(name);
@@ -143,7 +151,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         var id = await CountedJobAsync();
         await AnswerFlagsAsync(id);
-        (await Checker.PostAsJsonAsync($"/api/takeoff/jobs/{id}/approve", new { acceptMissingCounts = false })).EnsureSuccessStatusCode();
+        await ApproveCountAsync(id);
+        (await Checker.PostAsJsonAsync($"/api/takeoff/jobs/{id}/approve", new { acceptDifferences = false })).EnsureSuccessStatusCode();
         await SendAsync();
         return id;
     }
@@ -185,13 +194,26 @@ public sealed class FakeCounter(string name) : IPlanCounter
     public bool IsConfigured => true;
     public int Calls;
     public string? Fail { get; set; }
+    public string? FailLists { get; set; }
+    /// <summary>How many times the next lists come back a box short.</summary>
+    public int WrongLists { get; set; }
+    public int ListCalls;
     public (string Room, string Device, int Quantity)[] Lines { get; set; } = [];
 
     public Task<CountResult> CountAsync(IReadOnlyList<PlanDocument> plans, IReadOnlyList<Device> devices, CancellationToken ct)
     {
         Interlocked.Increment(ref Calls);
         if (Fail is not null) throw new CountException(Fail);
-        return Task.FromResult(new CountResult(Lines.Select(l => new CountLine { Room = l.Room, DeviceCode = l.Device, Quantity = l.Quantity }).ToList(), null));
+        return Task.FromResult(new CountResult(Lines.Select(l => new CountLine { Room = l.Room, DeviceCode = l.Device, Gang = Opening.IsBoxDevice(l.Device) ? 1 : 0, Quantity = l.Quantity }).ToList(), null));
+    }
+
+    public Task<MaterialResult> BuildListAsync(Job job, IReadOnlyList<Device> devices, IReadOnlyList<string> problems, CancellationToken ct)
+    {
+        Interlocked.Increment(ref ListCalls);
+        if (FailLists is not null) throw new CountException(FailLists);
+        var lists = DemoCounter.PlainLists(job, devices);
+        if (WrongLists-- > 0) lists.Lines.First(l => l.Category == "box").Calculated--;
+        return Task.FromResult(lists);
     }
 }
 
@@ -211,15 +233,21 @@ public class ApiTests(ApiFactory api) : IClassFixture<ApiFactory>
         // Nothing goes out before the approval, and the approval needs every flag answered.
         await api.SendAsync();
         Assert.All(api.Mail.About(id), m => Assert.EndsWith("@tests.example", m.To));
-        var early = await api.Checker.PostAsJsonAsync($"/api/takeoff/jobs/{id}/approve", new { acceptMissingCounts = true });
+        var early = await api.Checker.PostAsJsonAsync($"/api/takeoff/jobs/{id}/count/approve", new { acceptMissingCounts = true });
         Assert.Equal((HttpStatusCode.BadRequest, "1 flagged line still needs an answer."), (early.StatusCode, await TitleAsync(early)));
         await api.AnswerFlagsAsync(id, 5);
-        Assert.Equal(HttpStatusCode.NoContent, (await api.Checker.PostAsJsonAsync($"/api/takeoff/jobs/{id}/approve", new { acceptMissingCounts = false })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await api.Checker.PostAsJsonAsync($"/api/takeoff/jobs/{id}/approve", new { acceptDifferences = true })).StatusCode); // no lists yet
+        await api.ApproveCountAsync(id);
+        await api.SendAsync();
+        Assert.All(api.Mail.About(id), m => Assert.EndsWith("@tests.example", m.To)); // approving the count sends nothing
+        job = await api.JobAsync(id);
+        Assert.Equal(("ListReview", 0), (job.GetProperty("status").GetString(), job.GetProperty("problems").GetArrayLength()));
+        Assert.Equal(HttpStatusCode.NoContent, (await api.Checker.PostAsJsonAsync($"/api/takeoff/jobs/{id}/approve", new { acceptDifferences = false })).StatusCode);
         await api.SendAsync();
         await api.SendAsync();
         Assert.Single(api.Mail.About(id), m => m.To == "quotes@acme.example");
         var contractor = Assert.Single(api.Mail.About(id), m => m.To == "joe@sparks.example");
-        Assert.Contains("5 ea  Duplex receptacle", contractor.Text);
+        Assert.Contains("ROUGH\n7 ea  1-gang box\n\nTRIM\n5 ea  Duplex receptacle", contractor.Text);
 
         // No fee until the contractor orders.
         Assert.Equal(JsonValueKind.Null, (await api.JobAsync(id)).GetProperty("fee").ValueKind);
@@ -270,7 +298,7 @@ public class ApiTests(ApiFactory api) : IClassFixture<ApiFactory>
         await api.CountAsync();
         id = await api.IdOfAsync("One fails");
         Assert.Contains("Out of credit", (await api.JobAsync(id)).GetProperty("runs").GetRawText());
-        Assert.Contains("Fewer than three", await TitleAsync(await api.Checker.PostAsJsonAsync($"/api/takeoff/jobs/{id}/approve", new { acceptMissingCounts = false })));
+        Assert.Contains("Fewer than three", await TitleAsync(await api.Checker.PostAsJsonAsync($"/api/takeoff/jobs/{id}/count/approve", new { acceptMissingCounts = false })));
 
         var calls = api.Counters.Select(c => c.Calls).ToArray();
         (api.Counters[1].Fail, api.Counters[1].Lines) = (null, [("Den", "receptacle", 4)]);
@@ -301,7 +329,8 @@ public class ApiTests(ApiFactory api) : IClassFixture<ApiFactory>
         await api.AnswerFlagsAsync(id);
         await api.Checker.PutAsJsonAsync($"/api/takeoff/jobs/{id}", new { supplyHouseId = (await api.JobAsync(id)).GetProperty("supplyHouseId").GetInt32(), projectName = "Bounces", contractorEmail = "down@sparks.example" });
         api.Mail.Failing["down@sparks.example"] = true;
-        (await api.Checker.PostAsJsonAsync($"/api/takeoff/jobs/{id}/approve", new { acceptMissingCounts = false })).EnsureSuccessStatusCode();
+        await api.ApproveCountAsync(id);
+        (await api.Checker.PostAsJsonAsync($"/api/takeoff/jobs/{id}/approve", new { acceptDifferences = false })).EnsureSuccessStatusCode();
         await api.SendAsync();
         Assert.Equal(JobStatus.Approved, await api.StatusAsync(id));
         Assert.Contains("mail server is down", (await api.JobAsync(id)).GetProperty("sendError").GetString());
@@ -320,10 +349,12 @@ public class ApiTests(ApiFactory api) : IClassFixture<ApiFactory>
         var line = (await api.JobAsync(id)).GetProperty("lines")[0].GetProperty("id").GetInt32();
         Assert.Equal(HttpStatusCode.Conflict, (await api.Checker.PutAsJsonAsync($"/api/takeoff/jobs/{id}/lines/{line}", new { quantity = 9 })).StatusCode);
         (await api.Checker.PostAsync($"/api/takeoff/jobs/{id}/reopen", null)).EnsureSuccessStatusCode();
+        (await api.Checker.PostAsync($"/api/takeoff/jobs/{id}/count/reopen", null)).EnsureSuccessStatusCode();
         (await api.Checker.PutAsJsonAsync($"/api/takeoff/jobs/{id}/lines/{line}", new { quantity = 9 })).EnsureSuccessStatusCode();
         await api.SendAsync();
         Assert.Single(api.Mail.About(id), m => m.To == "quotes@acme.example");
-        (await api.Checker.PostAsJsonAsync($"/api/takeoff/jobs/{id}/approve", new { acceptMissingCounts = false })).EnsureSuccessStatusCode();
+        await api.ApproveCountAsync(id);
+        (await api.Checker.PostAsJsonAsync($"/api/takeoff/jobs/{id}/approve", new { acceptDifferences = false })).EnsureSuccessStatusCode();
         await api.SendAsync();
         Assert.Single(api.Mail.About(id), m => m.To == "quotes@acme.example" && m.Subject.StartsWith("REVISED"));
     }
@@ -343,7 +374,8 @@ public class ApiTests(ApiFactory api) : IClassFixture<ApiFactory>
         foreach (var path in new[] { "accounts", "setup" }) Assert.Equal(HttpStatusCode.Forbidden, (await api.Checker.GetAsync($"/api/takeoff/{path}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await api.Checker.PutAsJsonAsync($"/api/takeoff/jobs/{id}/order", new { amount = 1 })).StatusCode);
         var open = await api.CountedJobAsync();
-        Assert.Equal(HttpStatusCode.Forbidden, (await api.Admin.PostAsJsonAsync($"/api/takeoff/jobs/{open}/approve", new { acceptMissingCounts = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await api.Admin.PostAsJsonAsync($"/api/takeoff/jobs/{open}/count/approve", new { acceptMissingCounts = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await api.Admin.PostAsJsonAsync($"/api/takeoff/jobs/{open}/approve", new { acceptDifferences = true })).StatusCode);
         foreach (var path in new[] { "jobs", $"jobs/{id}", "catalog", "supply-houses", $"jobs/{id}/lists/contractor", $"jobs/{id}/files/1" })
             Assert.Equal(HttpStatusCode.Unauthorized, (await api.Session().GetAsync($"/api/takeoff/{path}")).StatusCode);
     }
@@ -389,6 +421,94 @@ public class ApiTests(ApiFactory api) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.Unauthorized, (await elsewhere.GetAsync("/api/takeoff/auth/me")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await SignIn(ApiFactory.Password)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await SignIn(chosen)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Big_plans_can_be_sent_in_pieces()
+    {
+        var house = 0;
+        await api.WithAsync<TakeoffDbContext>(async db => house = (await db.SupplyHouses.SingleAsync(h => h.Name == ApiFactory.House)).Id);
+        var plan = ApiFactory.Pdf.Concat(Enumerable.Range(0, 9_000_000).Select(i => (byte)i)).ToArray();
+        var upload = Guid.NewGuid();
+        Task<HttpResponseMessage> Piece(HttpClient who, int offset, int length) => who.PostAsync($"/api/takeoff/jobs/uploads/{upload}?offset={offset}", new ByteArrayContent(plan, offset, length));
+        Task<HttpResponseMessage> Create(HttpClient who) => who.PostAsync("/api/takeoff/jobs", new MultipartFormDataContent
+            { { new StringContent(house.ToString()), "supplyHouseId" }, { new StringContent("Big"), "projectName" }, { new StringContent(upload.ToString()), "uploads" }, { new StringContent("big plans.pdf"), "uploadNames" } });
+
+        (await Piece(api.Checker, 0, 4_000_000)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await Piece(api.Checker, 8_000_000, 1000)).StatusCode); // a gap
+        (await Piece(api.Checker, 4_000_000, 4_000_000)).EnsureSuccessStatusCode();
+        (await Piece(api.Checker, 4_000_000, 4_000_000)).EnsureSuccessStatusCode(); // sent again after a lost answer
+        (await Piece(api.Checker, 8_000_000, plan.Length - 8_000_000)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Piece(api.Session(), 0, 10)).StatusCode);
+        Assert.Contains("incomplete", await TitleAsync(await Create(api.Admin))); // someone else's upload
+
+        var id = (await (await Create(api.Checker)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        var file = (await api.JobAsync(id)).GetProperty("files")[0];
+        Assert.Equal("big plans.pdf", file.GetProperty("name").GetString());
+        Assert.Equal(plan, await api.Checker.GetByteArrayAsync($"/api/takeoff/jobs/{id}/files/{file.GetProperty("id")}"));
+        await api.CountAsync();
+    }
+
+    [Fact]
+    public async Task Lists_that_do_not_add_up_are_tried_once_more_and_then_need_a_persons_yes()
+    {
+        var id = await api.CountedJobAsync();
+        await api.AnswerFlagsAsync(id);
+        var claude = api.Counters[0];
+        (claude.WrongLists, var before) = (1, claude.ListCalls);
+        await api.ApproveCountAsync(id);
+        var job = await api.JobAsync(id);
+        Assert.Equal((before + 2, 0), (claude.ListCalls, job.GetProperty("problems").GetArrayLength()));
+
+        claude.WrongLists = 2;
+        (await api.Checker.PostAsync($"/api/takeoff/jobs/{id}/lists/rebuild", null)).EnsureSuccessStatusCode();
+        await api.ListAsync();
+        job = await api.JobAsync(id);
+        Assert.Contains("1-gang boxes on the rough list: the count has 6, the list has 5", job.GetProperty("problems").GetRawText());
+        Assert.Contains("do not match", await TitleAsync(await api.Checker.PostAsJsonAsync($"/api/takeoff/jobs/{id}/approve", new { acceptDifferences = false })));
+        var box = job.GetProperty("materials").EnumerateArray().Single(m => m.GetProperty("description").GetString() == "1-gang box").GetProperty("id").GetInt32();
+        (await api.Checker.PutAsJsonAsync($"/api/takeoff/jobs/{id}/materials/{box}", new { quantity = 6 })).EnsureSuccessStatusCode();
+        (await api.Checker.PostAsJsonAsync($"/api/takeoff/jobs/{id}/materials", new { list = "Trim", description = "Touch-up paint", unit = "can", quantity = 1 })).EnsureSuccessStatusCode();
+        Assert.Equal(0, (await api.JobAsync(id)).GetProperty("problems").GetArrayLength());
+        foreach (var which in new[] { "count", "contractor", "supply-house" }) Assert.Equal(HttpStatusCode.OK, (await api.Checker.GetAsync($"/api/takeoff/jobs/{id}/lists/{which}")).StatusCode);
+        (await api.Checker.PostAsJsonAsync($"/api/takeoff/jobs/{id}/approve", new { acceptDifferences = false })).EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task The_next_program_makes_the_lists_when_one_fails_and_a_total_failure_can_be_tried_again()
+    {
+        var id = await api.CountedJobAsync();
+        await api.AnswerFlagsAsync(id);
+        api.Counters[0].FailLists = "Out of credit";
+        await api.ApproveCountAsync(id);
+        Assert.StartsWith("Gemini", (await api.JobAsync(id)).GetProperty("listModel").GetString());
+        await api.CountedJobAsync();
+        id = await api.CountedJobAsync();
+        await api.AnswerFlagsAsync(id);
+        foreach (var counter in api.Counters) counter.FailLists = "Out of credit";
+        await api.ApproveCountAsync(id);
+        Assert.Contains("Out of credit", (await api.JobAsync(id)).GetProperty("listError").GetString());
+        Assert.Contains("empty", await TitleAsync(await api.Checker.PostAsJsonAsync($"/api/takeoff/jobs/{id}/approve", new { acceptDifferences = true })));
+        foreach (var counter in api.Counters) counter.FailLists = null;
+        (await api.Checker.PostAsync($"/api/takeoff/jobs/{id}/lists/rebuild", null)).EnsureSuccessStatusCode();
+        await api.ListAsync();
+        Assert.Equal(JsonValueKind.Null, (await api.JobAsync(id)).GetProperty("listError").ValueKind);
+    }
+
+    [Fact]
+    public async Task A_checker_can_add_a_box_with_mixed_devices_and_fill_in_job_details()
+    {
+        var id = await api.CountedJobAsync();
+        Task<HttpResponseMessage> Add(int gang) => api.Checker.PostAsJsonAsync($"/api/takeoff/jobs/{id}/lines", new { room = "Den", gang, contents = new[] { new { device = "switch_1p", number = 2 }, new { device = "receptacle", number = 2 } }, quantity = 3 });
+        Assert.Contains("do not fit", await TitleAsync(await Add(3)));
+        (await Add(4)).EnsureSuccessStatusCode();
+        Assert.Contains("already has this", await TitleAsync(await Add(4)));
+        var house = (await api.JobAsync(id)).GetProperty("supplyHouseId").GetInt32();
+        (await api.Checker.PutAsJsonAsync($"/api/takeoff/jobs/{id}", new { supplyHouseId = house, projectName = "Detailed", roughDate = "2027-02-01", squareFootage = 2400, fixturesBy = "Owner" })).EnsureSuccessStatusCode();
+        var job = await api.JobAsync(id);
+        Assert.Equal(("2027-02-01", 2400), (job.GetProperty("roughDate").GetString(), job.GetProperty("squareFootage").GetInt32()));
+        var den = job.GetProperty("lines").EnumerateArray().Single(l => l.GetProperty("room").GetString() == "Den");
+        Assert.Equal((4, 2), (den.GetProperty("gang").GetInt32(), den.GetProperty("items").GetArrayLength()));
     }
 
     [Fact]

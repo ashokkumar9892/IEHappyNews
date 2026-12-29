@@ -97,6 +97,11 @@ namespace TakeoffXpress.Api.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("Contents")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
                     b.Property<int>("CountRunId")
                         .HasColumnType("int");
 
@@ -110,6 +115,9 @@ namespace TakeoffXpress.Api.Data.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("nvarchar(40)");
 
+                    b.Property<int>("Gang")
+                        .HasColumnType("int");
+
                     b.Property<string>("Note")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
@@ -121,6 +129,10 @@ namespace TakeoffXpress.Api.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(120)
                         .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("Sheet")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
 
                     b.Property<bool>("Unsure")
                         .HasColumnType("bit");
@@ -203,7 +215,7 @@ namespace TakeoffXpress.Api.Data.Migrations
                         new
                         {
                             Code = "receptacle",
-                            Hint = "Standard 120 V receptacle, including split-wired. Count a quad as 2.",
+                            Hint = "Standard 120 V receptacle, including split-wired. A quad is a 2-gang box with 2.",
                             Name = "Duplex receptacle",
                             Sort = 0
                         },
@@ -230,136 +242,171 @@ namespace TakeoffXpress.Api.Data.Migrations
                         },
                         new
                         {
+                            Code = "receptacle_special",
+                            Hint = "Floor, USB, isolated-ground, clock or other special outlet. Say what it is in the note.",
+                            Name = "Special-purpose receptacle",
+                            Sort = 4
+                        },
+                        new
+                        {
                             Code = "switch_1p",
                             Hint = "Marked S.",
                             Name = "Single-pole switch",
-                            Sort = 4
+                            Sort = 5
                         },
                         new
                         {
                             Code = "switch_3w",
                             Hint = "Marked S3.",
                             Name = "3-way switch",
-                            Sort = 5
+                            Sort = 6
                         },
                         new
                         {
                             Code = "switch_4w",
                             Hint = "Marked S4.",
                             Name = "4-way switch",
-                            Sort = 6
+                            Sort = 7
                         },
                         new
                         {
                             Code = "dimmer",
                             Hint = "Marked SD or D at a switch.",
                             Name = "Dimmer switch",
-                            Sort = 7
+                            Sort = 8
                         },
                         new
                         {
                             Code = "sensor",
                             Hint = "Wall or ceiling occupancy or vacancy sensor.",
                             Name = "Occupancy sensor",
-                            Sort = 8
+                            Sort = 9
                         },
                         new
                         {
                             Code = "light_ceiling",
-                            Hint = "Surface or pendant fixture outlet.",
-                            Name = "Ceiling light",
-                            Sort = 9
+                            Hint = "Surface-mounted ceiling fixture.",
+                            Name = "Surface light",
+                            Sort = 10
+                        },
+                        new
+                        {
+                            Code = "light_pendant",
+                            Hint = "Hanging fixture.",
+                            Name = "Pendant or chandelier",
+                            Sort = 11
                         },
                         new
                         {
                             Code = "light_recessed",
                             Hint = "Recessed can or wafer light.",
                             Name = "Recessed light",
-                            Sort = 10
+                            Sort = 12
                         },
                         new
                         {
                             Code = "light_wall",
                             Hint = "Indoor sconce or vanity light.",
-                            Name = "Wall light",
-                            Sort = 11
+                            Name = "Wall or vanity light",
+                            Sort = 13
+                        },
+                        new
+                        {
+                            Code = "light_stair",
+                            Hint = "Step or stair light.",
+                            Name = "Stair light",
+                            Sort = 14
                         },
                         new
                         {
                             Code = "light_exterior",
-                            Hint = "Outdoor wall or soffit light.",
+                            Hint = "Outdoor wall or soffit light. A plain WP circle without receptacle bars is usually this.",
                             Name = "Exterior light",
-                            Sort = 12
+                            Sort = 15
                         },
                         new
                         {
                             Code = "light_linear",
                             Hint = "Troffer, strip or fluorescent-style fixture.",
                             Name = "Linear light",
-                            Sort = 13
+                            Sort = 16
                         },
                         new
                         {
                             Code = "fan_ceiling",
                             Hint = "Paddle fan, with or without light.",
                             Name = "Ceiling fan",
-                            Sort = 14
+                            Sort = 17
                         },
                         new
                         {
                             Code = "fan_exhaust",
                             Hint = "Bath or utility exhaust fan.",
                             Name = "Exhaust fan",
-                            Sort = 15
+                            Sort = 18
                         },
                         new
                         {
                             Code = "smoke_co",
                             Hint = "Marked SD, CO or SD/CO on a ceiling.",
                             Name = "Smoke or CO alarm",
-                            Sort = 16
+                            Sort = 19
                         },
                         new
                         {
                             Code = "data_jack",
-                            Hint = "Marked with a triangle, or D, T.",
+                            Hint = "Marked with a triangle, or D.",
                             Name = "Data or phone outlet",
-                            Sort = 17
+                            Sort = 20
                         },
                         new
                         {
                             Code = "tv_jack",
                             Hint = "Coax outlet, marked TV.",
                             Name = "TV outlet",
-                            Sort = 18
+                            Sort = 21
+                        },
+                        new
+                        {
+                            Code = "doorbell",
+                            Hint = "Button or chime.",
+                            Name = "Doorbell",
+                            Sort = 22
+                        },
+                        new
+                        {
+                            Code = "thermostat",
+                            Hint = "Marked T in a circle or square.",
+                            Name = "Thermostat",
+                            Sort = 23
                         },
                         new
                         {
                             Code = "equipment",
                             Hint = "Dishwasher, disposal, furnace, water heater or other direct connection.",
                             Name = "Hard-wired equipment",
-                            Sort = 19
+                            Sort = 24
                         },
                         new
                         {
                             Code = "disconnect",
                             Hint = "Outdoor or equipment disconnect.",
                             Name = "Disconnect switch",
-                            Sort = 20
+                            Sort = 25
                         },
                         new
                         {
                             Code = "panel",
                             Hint = "Main or sub panel.",
                             Name = "Panelboard",
-                            Sort = 21
+                            Sort = 26
                         },
                         new
                         {
                             Code = "other",
                             Hint = "Any electrical item not in this list. Describe it.",
                             Name = "Other",
-                            Sort = 22
+                            Sort = 27
                         });
                 });
 
@@ -376,6 +423,10 @@ namespace TakeoffXpress.Api.Data.Migrations
 
                     b.Property<bool>("ApprovedWithMissingCounts")
                         .HasColumnType("bit");
+
+                    b.Property<string>("BoxType")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
 
                     b.Property<decimal?>("CheckerFee")
                         .HasPrecision(12, 2)
@@ -409,8 +460,15 @@ namespace TakeoffXpress.Api.Data.Migrations
                     b.Property<DateTime?>("ContractorSentAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("CountApprovedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime?>("CountedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("DeviceStyle")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
 
                     b.Property<string>("ExternalId")
                         .HasMaxLength(200)
@@ -427,12 +485,32 @@ namespace TakeoffXpress.Api.Data.Migrations
                     b.Property<DateTime?>("FeeReceivedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("FixturesBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
                     b.Property<string>("HoldReason")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<string>("JobAddress")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
                     b.Property<DateTime?>("LeaseUntil")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("ListError")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("ListModel")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("ListNotes")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
 
                     b.Property<string>("Message")
                         .HasMaxLength(4000)
@@ -453,11 +531,21 @@ namespace TakeoffXpress.Api.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<DateOnly?>("QuoteDate")
+                        .HasColumnType("date");
+
                     b.Property<DateTime>("ReceivedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("RecessedType")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
                     b.Property<int>("Revision")
                         .HasColumnType("int");
+
+                    b.Property<DateOnly?>("RoughDate")
+                        .HasColumnType("date");
 
                     b.Property<string>("SendError")
                         .HasMaxLength(500)
@@ -466,6 +554,9 @@ namespace TakeoffXpress.Api.Data.Migrations
                     b.Property<string>("SenderEmail")
                         .HasMaxLength(254)
                         .HasColumnType("nvarchar(254)");
+
+                    b.Property<int?>("SquareFootage")
+                        .HasColumnType("int");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -478,6 +569,9 @@ namespace TakeoffXpress.Api.Data.Migrations
                     b.Property<int?>("SupplyHouseId")
                         .HasColumnType("int");
 
+                    b.Property<DateOnly?>("TrimDate")
+                        .HasColumnType("date");
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime2");
 
@@ -486,6 +580,10 @@ namespace TakeoffXpress.Api.Data.Migrations
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
+
+                    b.Property<string>("WiringMethod")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
 
                     b.HasKey("Id");
 
@@ -536,308 +634,6 @@ namespace TakeoffXpress.Api.Data.Migrations
                     b.ToTable("JobEvents", "takeoff");
                 });
 
-            modelBuilder.Entity("TakeoffXpress.Api.Data.Material", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<string>("Description")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
-
-                    b.Property<decimal>("OrderMultiple")
-                        .HasPrecision(12, 2)
-                        .HasColumnType("decimal(12,2)");
-
-                    b.Property<string>("Unit")
-                        .IsRequired()
-                        .HasMaxLength(10)
-                        .HasColumnType("nvarchar(10)");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("Materials", "takeoff");
-
-                    b.HasData(
-                        new
-                        {
-                            Id = 1,
-                            Description = "Duplex receptacle, 15 A, tamper-resistant",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 2,
-                            Description = "GFCI receptacle, 20 A, tamper-resistant",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 3,
-                            Description = "GFCI receptacle, 20 A, weather-resistant",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 4,
-                            Description = "In-use weatherproof cover, 1-gang",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 5,
-                            Description = "Range/dryer receptacle, 240 V (confirm 30 A or 50 A)",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 6,
-                            Description = "Switch, single-pole, 15 A",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 7,
-                            Description = "Switch, 3-way, 15 A",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 8,
-                            Description = "Switch, 4-way, 15 A",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 9,
-                            Description = "Dimmer, LED-rated",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 10,
-                            Description = "Occupancy sensor",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 11,
-                            Description = "Nail-on box, 1-gang",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 12,
-                            Description = "Nail-on box, 2-gang",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 13,
-                            Description = "Ceiling box, round",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 14,
-                            Description = "Fan-rated ceiling box",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 15,
-                            Description = "Weatherproof box, 1-gang",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 16,
-                            Description = "Receptacle plate, 1-gang",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 17,
-                            Description = "Decorator plate, 1-gang",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 18,
-                            Description = "Switch plate, 1-gang",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 19,
-                            Description = "Recessed LED light",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 20,
-                            Description = "Smoke/CO alarm, 120 V with battery backup",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 21,
-                            Description = "NM-B cable 14/2 with ground",
-                            OrderMultiple = 250m,
-                            Unit = "ft"
-                        },
-                        new
-                        {
-                            Id = 22,
-                            Description = "NM-B cable 14/3 with ground",
-                            OrderMultiple = 250m,
-                            Unit = "ft"
-                        },
-                        new
-                        {
-                            Id = 23,
-                            Description = "NM-B cable 12/2 with ground",
-                            OrderMultiple = 250m,
-                            Unit = "ft"
-                        },
-                        new
-                        {
-                            Id = 24,
-                            Description = "NM-B cable 10/3 with ground (confirm size)",
-                            OrderMultiple = 25m,
-                            Unit = "ft"
-                        },
-                        new
-                        {
-                            Id = 25,
-                            Description = "Cat 6 cable",
-                            OrderMultiple = 1000m,
-                            Unit = "ft"
-                        },
-                        new
-                        {
-                            Id = 26,
-                            Description = "RG-6 coax cable",
-                            OrderMultiple = 500m,
-                            Unit = "ft"
-                        },
-                        new
-                        {
-                            Id = 27,
-                            Description = "Data jack and plate",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 28,
-                            Description = "Coax jack and plate",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 29,
-                            Description = "Low-voltage bracket, 1-gang",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 30,
-                            Description = "Wire connectors",
-                            OrderMultiple = 100m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 31,
-                            Description = "Cable staples",
-                            OrderMultiple = 100m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 32,
-                            Description = "Exhaust fan (confirm size)",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 33,
-                            Description = "Disconnect switch (confirm rating)",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 34,
-                            Description = "Panelboard (confirm size and breakers)",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 35,
-                            Description = "Light fixture, ceiling (confirm type)",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 36,
-                            Description = "Light fixture, wall (confirm type)",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 37,
-                            Description = "Light fixture, exterior (confirm type)",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 38,
-                            Description = "Light fixture, linear (confirm type)",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        },
-                        new
-                        {
-                            Id = 39,
-                            Description = "Ceiling fan (confirm type)",
-                            OrderMultiple = 1m,
-                            Unit = "ea"
-                        });
-                });
-
             modelBuilder.Entity("TakeoffXpress.Api.Data.MaterialLine", b =>
                 {
                     b.Property<int>("Id")
@@ -850,25 +646,55 @@ namespace TakeoffXpress.Api.Data.Migrations
                         .HasPrecision(12, 2)
                         .HasColumnType("decimal(12,2)");
 
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("DeviceCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<bool>("EstimateOnly")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Gang")
+                        .HasColumnType("int");
+
                     b.Property<int>("JobId")
                         .HasColumnType("int");
 
+                    b.Property<string>("List")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
                     b.Property<int?>("MaterialId")
                         .HasColumnType("int");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
 
                     b.Property<decimal?>("Override")
                         .HasPrecision(12, 2)
                         .HasColumnType("decimal(12,2)");
 
+                    b.Property<int>("Sort")
+                        .HasColumnType("int");
+
                     b.Property<string>("Unit")
                         .IsRequired()
                         .HasMaxLength(10)
                         .HasColumnType("nvarchar(10)");
+
+                    b.Property<bool>("Verify")
+                        .HasColumnType("bit");
 
                     b.HasKey("Id");
 
@@ -908,627 +734,6 @@ namespace TakeoffXpress.Api.Data.Migrations
                     b.ToTable("PlanFiles", "takeoff");
                 });
 
-            modelBuilder.Entity("TakeoffXpress.Api.Data.RecipeLine", b =>
-                {
-                    b.Property<string>("DeviceCode")
-                        .HasColumnType("nvarchar(40)");
-
-                    b.Property<int>("MaterialId")
-                        .HasColumnType("int");
-
-                    b.Property<decimal>("Quantity")
-                        .HasPrecision(12, 2)
-                        .HasColumnType("decimal(12,2)");
-
-                    b.HasKey("DeviceCode", "MaterialId");
-
-                    b.HasIndex("MaterialId");
-
-                    b.ToTable("Recipes", "takeoff");
-
-                    b.HasData(
-                        new
-                        {
-                            DeviceCode = "receptacle",
-                            MaterialId = 1,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "receptacle",
-                            MaterialId = 11,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "receptacle",
-                            MaterialId = 16,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "receptacle",
-                            MaterialId = 23,
-                            Quantity = 20m
-                        },
-                        new
-                        {
-                            DeviceCode = "receptacle",
-                            MaterialId = 30,
-                            Quantity = 3m
-                        },
-                        new
-                        {
-                            DeviceCode = "receptacle",
-                            MaterialId = 31,
-                            Quantity = 5m
-                        },
-                        new
-                        {
-                            DeviceCode = "receptacle_gfci",
-                            MaterialId = 2,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "receptacle_gfci",
-                            MaterialId = 11,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "receptacle_gfci",
-                            MaterialId = 17,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "receptacle_gfci",
-                            MaterialId = 23,
-                            Quantity = 25m
-                        },
-                        new
-                        {
-                            DeviceCode = "receptacle_gfci",
-                            MaterialId = 30,
-                            Quantity = 3m
-                        },
-                        new
-                        {
-                            DeviceCode = "receptacle_gfci",
-                            MaterialId = 31,
-                            Quantity = 6m
-                        },
-                        new
-                        {
-                            DeviceCode = "receptacle_wp",
-                            MaterialId = 3,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "receptacle_wp",
-                            MaterialId = 15,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "receptacle_wp",
-                            MaterialId = 4,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "receptacle_wp",
-                            MaterialId = 23,
-                            Quantity = 30m
-                        },
-                        new
-                        {
-                            DeviceCode = "receptacle_wp",
-                            MaterialId = 30,
-                            Quantity = 3m
-                        },
-                        new
-                        {
-                            DeviceCode = "receptacle_wp",
-                            MaterialId = 31,
-                            Quantity = 6m
-                        },
-                        new
-                        {
-                            DeviceCode = "receptacle_240",
-                            MaterialId = 5,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "receptacle_240",
-                            MaterialId = 12,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "receptacle_240",
-                            MaterialId = 24,
-                            Quantity = 40m
-                        },
-                        new
-                        {
-                            DeviceCode = "receptacle_240",
-                            MaterialId = 31,
-                            Quantity = 10m
-                        },
-                        new
-                        {
-                            DeviceCode = "switch_1p",
-                            MaterialId = 6,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "switch_1p",
-                            MaterialId = 11,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "switch_1p",
-                            MaterialId = 18,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "switch_1p",
-                            MaterialId = 21,
-                            Quantity = 20m
-                        },
-                        new
-                        {
-                            DeviceCode = "switch_1p",
-                            MaterialId = 30,
-                            Quantity = 3m
-                        },
-                        new
-                        {
-                            DeviceCode = "switch_1p",
-                            MaterialId = 31,
-                            Quantity = 5m
-                        },
-                        new
-                        {
-                            DeviceCode = "switch_3w",
-                            MaterialId = 7,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "switch_3w",
-                            MaterialId = 11,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "switch_3w",
-                            MaterialId = 18,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "switch_3w",
-                            MaterialId = 22,
-                            Quantity = 25m
-                        },
-                        new
-                        {
-                            DeviceCode = "switch_3w",
-                            MaterialId = 30,
-                            Quantity = 4m
-                        },
-                        new
-                        {
-                            DeviceCode = "switch_3w",
-                            MaterialId = 31,
-                            Quantity = 6m
-                        },
-                        new
-                        {
-                            DeviceCode = "switch_4w",
-                            MaterialId = 8,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "switch_4w",
-                            MaterialId = 11,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "switch_4w",
-                            MaterialId = 18,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "switch_4w",
-                            MaterialId = 22,
-                            Quantity = 30m
-                        },
-                        new
-                        {
-                            DeviceCode = "switch_4w",
-                            MaterialId = 30,
-                            Quantity = 4m
-                        },
-                        new
-                        {
-                            DeviceCode = "switch_4w",
-                            MaterialId = 31,
-                            Quantity = 7m
-                        },
-                        new
-                        {
-                            DeviceCode = "dimmer",
-                            MaterialId = 9,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "dimmer",
-                            MaterialId = 11,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "dimmer",
-                            MaterialId = 17,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "dimmer",
-                            MaterialId = 21,
-                            Quantity = 20m
-                        },
-                        new
-                        {
-                            DeviceCode = "dimmer",
-                            MaterialId = 30,
-                            Quantity = 3m
-                        },
-                        new
-                        {
-                            DeviceCode = "dimmer",
-                            MaterialId = 31,
-                            Quantity = 5m
-                        },
-                        new
-                        {
-                            DeviceCode = "sensor",
-                            MaterialId = 10,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "sensor",
-                            MaterialId = 11,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "sensor",
-                            MaterialId = 17,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "sensor",
-                            MaterialId = 21,
-                            Quantity = 20m
-                        },
-                        new
-                        {
-                            DeviceCode = "sensor",
-                            MaterialId = 30,
-                            Quantity = 3m
-                        },
-                        new
-                        {
-                            DeviceCode = "sensor",
-                            MaterialId = 31,
-                            Quantity = 5m
-                        },
-                        new
-                        {
-                            DeviceCode = "light_ceiling",
-                            MaterialId = 35,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "light_ceiling",
-                            MaterialId = 13,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "light_ceiling",
-                            MaterialId = 21,
-                            Quantity = 20m
-                        },
-                        new
-                        {
-                            DeviceCode = "light_ceiling",
-                            MaterialId = 30,
-                            Quantity = 3m
-                        },
-                        new
-                        {
-                            DeviceCode = "light_ceiling",
-                            MaterialId = 31,
-                            Quantity = 5m
-                        },
-                        new
-                        {
-                            DeviceCode = "light_recessed",
-                            MaterialId = 19,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "light_recessed",
-                            MaterialId = 21,
-                            Quantity = 12m
-                        },
-                        new
-                        {
-                            DeviceCode = "light_recessed",
-                            MaterialId = 30,
-                            Quantity = 3m
-                        },
-                        new
-                        {
-                            DeviceCode = "light_recessed",
-                            MaterialId = 31,
-                            Quantity = 3m
-                        },
-                        new
-                        {
-                            DeviceCode = "light_wall",
-                            MaterialId = 36,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "light_wall",
-                            MaterialId = 13,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "light_wall",
-                            MaterialId = 21,
-                            Quantity = 20m
-                        },
-                        new
-                        {
-                            DeviceCode = "light_wall",
-                            MaterialId = 30,
-                            Quantity = 3m
-                        },
-                        new
-                        {
-                            DeviceCode = "light_wall",
-                            MaterialId = 31,
-                            Quantity = 5m
-                        },
-                        new
-                        {
-                            DeviceCode = "light_exterior",
-                            MaterialId = 37,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "light_exterior",
-                            MaterialId = 13,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "light_exterior",
-                            MaterialId = 21,
-                            Quantity = 30m
-                        },
-                        new
-                        {
-                            DeviceCode = "light_exterior",
-                            MaterialId = 30,
-                            Quantity = 3m
-                        },
-                        new
-                        {
-                            DeviceCode = "light_exterior",
-                            MaterialId = 31,
-                            Quantity = 6m
-                        },
-                        new
-                        {
-                            DeviceCode = "light_linear",
-                            MaterialId = 38,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "light_linear",
-                            MaterialId = 21,
-                            Quantity = 20m
-                        },
-                        new
-                        {
-                            DeviceCode = "light_linear",
-                            MaterialId = 30,
-                            Quantity = 3m
-                        },
-                        new
-                        {
-                            DeviceCode = "light_linear",
-                            MaterialId = 31,
-                            Quantity = 5m
-                        },
-                        new
-                        {
-                            DeviceCode = "fan_ceiling",
-                            MaterialId = 39,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "fan_ceiling",
-                            MaterialId = 14,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "fan_ceiling",
-                            MaterialId = 22,
-                            Quantity = 25m
-                        },
-                        new
-                        {
-                            DeviceCode = "fan_ceiling",
-                            MaterialId = 30,
-                            Quantity = 4m
-                        },
-                        new
-                        {
-                            DeviceCode = "fan_ceiling",
-                            MaterialId = 31,
-                            Quantity = 6m
-                        },
-                        new
-                        {
-                            DeviceCode = "fan_exhaust",
-                            MaterialId = 32,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "fan_exhaust",
-                            MaterialId = 21,
-                            Quantity = 25m
-                        },
-                        new
-                        {
-                            DeviceCode = "fan_exhaust",
-                            MaterialId = 30,
-                            Quantity = 3m
-                        },
-                        new
-                        {
-                            DeviceCode = "fan_exhaust",
-                            MaterialId = 31,
-                            Quantity = 6m
-                        },
-                        new
-                        {
-                            DeviceCode = "smoke_co",
-                            MaterialId = 20,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "smoke_co",
-                            MaterialId = 13,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "smoke_co",
-                            MaterialId = 22,
-                            Quantity = 25m
-                        },
-                        new
-                        {
-                            DeviceCode = "smoke_co",
-                            MaterialId = 30,
-                            Quantity = 4m
-                        },
-                        new
-                        {
-                            DeviceCode = "smoke_co",
-                            MaterialId = 31,
-                            Quantity = 6m
-                        },
-                        new
-                        {
-                            DeviceCode = "data_jack",
-                            MaterialId = 27,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "data_jack",
-                            MaterialId = 29,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "data_jack",
-                            MaterialId = 25,
-                            Quantity = 75m
-                        },
-                        new
-                        {
-                            DeviceCode = "tv_jack",
-                            MaterialId = 28,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "tv_jack",
-                            MaterialId = 29,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "tv_jack",
-                            MaterialId = 26,
-                            Quantity = 75m
-                        },
-                        new
-                        {
-                            DeviceCode = "equipment",
-                            MaterialId = 23,
-                            Quantity = 35m
-                        },
-                        new
-                        {
-                            DeviceCode = "equipment",
-                            MaterialId = 30,
-                            Quantity = 3m
-                        },
-                        new
-                        {
-                            DeviceCode = "equipment",
-                            MaterialId = 31,
-                            Quantity = 8m
-                        },
-                        new
-                        {
-                            DeviceCode = "disconnect",
-                            MaterialId = 33,
-                            Quantity = 1m
-                        },
-                        new
-                        {
-                            DeviceCode = "panel",
-                            MaterialId = 34,
-                            Quantity = 1m
-                        });
-                });
-
             modelBuilder.Entity("TakeoffXpress.Api.Data.ReviewLine", b =>
                 {
                     b.Property<int>("Id")
@@ -1542,6 +747,11 @@ namespace TakeoffXpress.Api.Data.Migrations
 
                     b.Property<bool>("Confirmed")
                         .HasColumnType("bit");
+
+                    b.Property<string>("Contents")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
 
                     b.Property<string>("Description")
                         .IsRequired()
@@ -1557,6 +767,9 @@ namespace TakeoffXpress.Api.Data.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<int>("Gang")
+                        .HasColumnType("int");
+
                     b.Property<int>("JobId")
                         .HasColumnType("int");
 
@@ -1567,6 +780,10 @@ namespace TakeoffXpress.Api.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(120)
                         .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("Sheet")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
 
                     b.HasKey("Id");
 
@@ -1780,21 +997,6 @@ namespace TakeoffXpress.Api.Data.Migrations
                     b.HasOne("TakeoffXpress.Api.Data.Job", null)
                         .WithMany("Files")
                         .HasForeignKey("JobId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("TakeoffXpress.Api.Data.RecipeLine", b =>
-                {
-                    b.HasOne("TakeoffXpress.Api.Data.Device", null)
-                        .WithMany()
-                        .HasForeignKey("DeviceCode")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("TakeoffXpress.Api.Data.Material", null)
-                        .WithMany()
-                        .HasForeignKey("MaterialId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
