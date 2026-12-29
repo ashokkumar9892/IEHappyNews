@@ -371,6 +371,27 @@ public class ApiTests(ApiFactory api) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task People_can_change_their_own_password_which_ends_their_other_sign_ins()
+    {
+        const string email = "changer@tests.example", chosen = "Chosen-by-me-2026";
+        await api.WithAsync<AccountSetup>(a => a.SetPasswordAsync(email, "Changer", UserRole.Checker, ApiFactory.Password));
+        var (here, elsewhere) = (await api.SignInAsync(email), await api.SignInAsync(email));
+        Task<HttpResponseMessage> Change(HttpClient c, string currentPassword, string newPassword) => c.PostAsJsonAsync("/api/takeoff/auth/password", new { currentPassword, newPassword });
+        Task<HttpResponseMessage> SignIn(string password) => api.Session().PostAsJsonAsync("/api/takeoff/auth/login", new { email, password });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Change(api.Session(), ApiFactory.Password, chosen)).StatusCode);
+        Assert.Contains("current password", await TitleAsync(await Change(here, "Wrong-Password-1", chosen)));
+        Assert.Contains("uppercase", await TitleAsync(await Change(here, ApiFactory.Password, "takeoffxpress01#2026")));
+        Assert.Equal(HttpStatusCode.NoContent, (await SignIn(ApiFactory.Password)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Change(here, ApiFactory.Password, chosen)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await here.GetAsync("/api/takeoff/auth/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await elsewhere.GetAsync("/api/takeoff/auth/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await SignIn(ApiFactory.Password)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await SignIn(chosen)).StatusCode);
+    }
+
+    [Fact]
     public async Task A_switched_off_account_is_out_at_once()
     {
         await api.WithAsync<AccountSetup>(a => a.SetPasswordAsync("leaver@tests.example", "Leaver", UserRole.Checker, ApiFactory.Password));

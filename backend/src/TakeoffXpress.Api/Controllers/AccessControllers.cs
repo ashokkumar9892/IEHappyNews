@@ -12,6 +12,7 @@ using TakeoffXpress.Api.Services;
 namespace TakeoffXpress.Api.Controllers;
 
 public record SignInRequest(string Email, string Password);
+public record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 
 [ApiController, Route("api/takeoff/auth"), AllowAnonymous, ApiExplorerSettings(IgnoreApi = true)]
 public class TakeoffAuthController(SignInManager<TakeoffUser> signIn, CurrentUser current, IAntiforgery antiforgery) : ControllerBase
@@ -33,6 +34,19 @@ public class TakeoffAuthController(SignInManager<TakeoffUser> signIn, CurrentUse
     {
         var result = await signIn.PasswordSignInAsync(r.Email.Trim(), r.Password, isPersistent: false, lockoutOnFailure: true);
         return result.Succeeded ? NoContent() : Problem(statusCode: 400, title: "The email address or password is not right. After several tries the account locks for 15 minutes.");
+    }
+
+    /// <summary>Your own password. The account's other sign-ins end; this one goes on.</summary>
+    [HttpPost("password"), ValidateCsrf, EnableRateLimiting("login")]
+    public async Task<IActionResult> ChangePassword(ChangePasswordRequest r)
+    {
+        var user = await current.RequireAsync();
+        var result = await signIn.UserManager.ChangePasswordAsync(user, r.CurrentPassword, r.NewPassword);
+        if (!result.Succeeded)
+            return Problem(statusCode: 400, title: result.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.PasswordMismatch))
+                ? "The current password is not right." : string.Join(" ", result.Errors.Select(e => e.Description)));
+        await signIn.RefreshSignInAsync(user);
+        return NoContent();
     }
 
     [HttpPost("logout"), ValidateCsrf]

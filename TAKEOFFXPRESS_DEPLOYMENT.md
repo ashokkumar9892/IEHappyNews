@@ -40,7 +40,7 @@ is missing, it is off (`/api/takeoff/...` answers 404) and the other application
    cd /home/site/wwwroot && dotnet IEHappyNews.Api.dll takeoff-create-admin you@example.com
    ```
 
-   It prints the password once. Sign in, then add the supply house and the checker on the **Setup** page.
+   It prints the password once. Sign in, choose your own under **Change password**, then add the supply house and the checker on the **Setup** page.
 6. **Counting programs.** Add the three API keys below. Setup shows which ones are ready.
 7. **Incoming email.** In Postmark, make an inbound stream with the webhook
    `https://postmark:WEBHOOK_PASSWORD@iehappynews-api.azurewebsites.net/api/takeoff/webhooks/postmark`
