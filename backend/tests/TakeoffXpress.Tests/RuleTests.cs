@@ -250,7 +250,44 @@ public class RuleTests
         Assert.Equal("hi", OpenAiCounter.ReadText(J("""{"status":"completed","output":[{"type":"reasoning"},{"type":"message","content":[{"type":"output_text","text":"hi"}]}]}""")));
         Assert.Throws<CountException>(() => OpenAiCounter.ReadText(J("""{"status":"incomplete","output":[]}""")));
         Assert.Throws<CountException>(() => OpenAiCounter.ReadText(J("""{"status":"completed","output":[{"type":"message","content":[{"type":"refusal","refusal":"no"}]}]}""")));
-        Assert.Equal("hi", GeminiCounter.ReadText(J("""{"status":"completed","steps":[{"type":"thought"},{"type":"model_output","content":[{"type":"text","text":"hi"}]}]}""")));
-        Assert.Throws<CountException>(() => GeminiCounter.ReadText(J("""{"status":"failed","steps":[]}""")));
+        Assert.Equal(("hi", null), GeminiCounter.ReadPart(J("""{"status":"completed","steps":[{"type":"thought"},{"type":"model_output","content":[{"type":"text","text":"hi"}]}]}""")));
+        foreach (var bad in new[] { """{"status":"failed","steps":[]}""", """{"status":"incomplete","continuation_token":"t","steps":[]}""", """{"status":"requires_continuation","steps":[]}""" })
+            Assert.Throws<CountException>(() => GeminiCounter.ReadPart(J(bad)));
+    }
+
+    [Fact]
+    public async Task A_Gemini_answer_in_several_parts_is_asked_for_and_joined()
+    {
+        var google = new FakeGoogle(
+            """{"status":"requires_continuation","continuation_token":"one","steps":[{"type":"thought"}]}""",
+            """{"status":"requires_continuation","continuation_token":"two","steps":[{"type":"model_output","content":[{"type":"text","text":"{\"a\":"}]}]}""",
+            """{"status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":"1}"}]}]}""");
+        Assert.Equal("""{"a":1}""", await new OpenGemini(google).Ask());
+        Assert.Equal([null, "one", "two"], google.Sent.Select(b => b.TryGetProperty("continuation_token", out var t) ? t.GetString() : null));
+        // Every part repeats the whole request, and Google is told not to keep the plans.
+        foreach (var name in new[] { "model", "system_instruction", "input", "generation_config", "response_format" }) Assert.Single(google.Sent.Select(b => b.GetProperty(name).GetRawText()).Distinct());
+        Assert.All(google.Sent, b => Assert.False(b.GetProperty("store").GetBoolean() || b.TryGetProperty("previous_interaction_id", out _)));
+
+        var endless = new FakeGoogle("""{"status":"requires_continuation","continuation_token":"again","steps":[]}""");
+        await Assert.ThrowsAsync<CountException>(() => new OpenGemini(endless).Ask());
+        Assert.Equal(GeminiCounter.MaxParts, endless.Sent.Count);
+        await Assert.ThrowsAsync<CountException>(() => new OpenGemini(new FakeGoogle("""{"status":"completed","steps":[]}""")).Ask());
+    }
+
+    private class OpenGemini(HttpMessageHandler google) : GeminiCounter(new HttpClient(google), "test-key", null)
+    {
+        public Task<string> Ask() => AskAsync([new PlanImage("Sheet", [1, 2, 3])], "Count.", new { type = "object" }, "How many?", CancellationToken.None);
+    }
+
+    /// <summary>Gives the replies in order, then repeats the last one.</summary>
+    private class FakeGoogle(params string[] replies) : HttpMessageHandler
+    {
+        public List<JsonElement> Sent { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Sent.Add(JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct)).RootElement);
+            return new HttpResponseMessage { Content = new StringContent(replies[Math.Min(Sent.Count, replies.Length) - 1]) };
+        }
     }
 }

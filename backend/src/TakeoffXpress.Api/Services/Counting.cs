@@ -154,21 +154,40 @@ public class GeminiCounter(HttpClient http, string? key, string? model) : HttpCo
     {
         var input = images.SelectMany<PlanImage, object>(i => [new { type = "text", text = i.Label }, new { type = "image", data = Convert.ToBase64String(i.Jpeg), mime_type = "image/jpeg", resolution = "high" }])
             .Append(new { type = "text", text = question }).ToArray();
-        using var doc = await PostAsync("https://generativelanguage.googleapis.com/v1beta/interactions", new
+        var body = new Dictionary<string, object>
         {
-            model = Model, store = false, system_instruction = instructions, input,
-            generation_config = new { thinking_level = "high", max_output_tokens = 64000 },
-            response_format = new { type = "text", mime_type = "application/json", schema }
-        }, r => { r.Headers.Add("x-goog-api-key", Key); r.Headers.Add("Api-Revision", "2026-05-20"); }, Name, ct);
-        return ReadText(doc.RootElement);
+            ["model"] = Model, ["store"] = false, ["system_instruction"] = instructions, ["input"] = input,
+            ["generation_config"] = new { thinking_level = "high", max_output_tokens = 128000 },
+            ["response_format"] = new { type = "text", mime_type = "application/json", schema }
+        };
+        // One reply holds at most 32K tokens, thinking included. The rest comes by sending the same request again with the token it gave.
+        // Nothing is stored at Google, so the whole request goes each time.
+        var answer = new StringBuilder();
+        for (var part = 1; part <= MaxParts; part++)
+        {
+            using var doc = await PostAsync("https://generativelanguage.googleapis.com/v1beta/interactions", body,
+                r => { r.Headers.Add("x-goog-api-key", Key); r.Headers.Add("Api-Revision", "2026-05-20"); }, Name, ct);
+            var (text, next) = ReadPart(doc.RootElement);
+            answer.Append(text);
+            if (next is null) return answer.Length > 0 ? answer.ToString() : throw new CountException("Gemini gave no answer.");
+            body["continuation_token"] = next;
+        }
+        throw new CountException($"Gemini did not finish its answer in {MaxParts} parts.");
     }
 
-    public static string ReadText(JsonElement root)
+    public const int MaxParts = 8;
+
+    /// <summary>The text of one reply, and the token to ask for the rest with, or null when it is finished.</summary>
+    public static (string Text, string? Next) ReadPart(JsonElement root)
     {
-        if (root.GetProperty("status").GetString() is var status and not "completed") throw new CountException($"Gemini stopped early ({status}).");
-        var last = root.GetProperty("steps").EnumerateArray().LastOrDefault(s => s.GetProperty("type").GetString() == "model_output");
-        if (last.ValueKind != JsonValueKind.Object) throw new CountException("Gemini gave no answer.");
-        return string.Concat(last.GetProperty("content").EnumerateArray().Where(c => c.GetProperty("type").GetString() == "text").Select(c => c.GetProperty("text").GetString()));
+        var status = root.GetProperty("status").GetString();
+        string? next = null;
+        if (status == "requires_continuation" && root.TryGetProperty("continuation_token", out var token)) next = token.GetString();
+        if (status != "completed" && string.IsNullOrEmpty(next)) throw new CountException($"Gemini stopped early ({status}).");
+        // A part can be all thinking and hold no text yet.
+        var steps = root.TryGetProperty("steps", out var all) && all.ValueKind == JsonValueKind.Array ? all.EnumerateArray().ToList() : [];
+        return (string.Concat(steps.Where(s => s.GetProperty("type").GetString() == "model_output" && s.TryGetProperty("content", out _))
+            .SelectMany(s => s.GetProperty("content").EnumerateArray()).Where(c => c.GetProperty("type").GetString() == "text").Select(c => c.GetProperty("text").GetString())), next);
     }
 }
 

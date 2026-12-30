@@ -414,7 +414,11 @@ public class ApiTests(ApiFactory api) : IClassFixture<ApiFactory>
         var mine = await api.JobAsync(id, api.Checker);
         Assert.Equal(77.77m, mine.GetProperty("checkerFee").GetDecimal());
         foreach (var (who, text) in new[] { ("checker", mine.GetRawText()), ("other", (await api.JobAsync(id, other)).GetRawText()), ("list", await api.Checker.GetStringAsync("/api/takeoff/jobs")) })
-            Assert.False(text.Contains("7777") || text.Contains("7,777") || text.Contains("155.54"), $"{who} can see the order amount or the whole fee");
+        {
+            // Without the times: their fractions of a second can hold the same digits by chance.
+            var money = System.Text.RegularExpressions.Regex.Match(System.Text.RegularExpressions.Regex.Replace(text, @"\d{4}-\d\d-\d\dT[\d:.]+", ""), @".{0,60}(7777|7,777|155\.54).{0,20}");
+            Assert.False(money.Success, $"{who} can see the order amount or the whole fee: {money.Value}");
+        }
         Assert.Equal(JsonValueKind.Null, (await api.JobAsync(id, other)).GetProperty("checkerFee").ValueKind);
 
         foreach (var path in new[] { "accounts", "setup" }) Assert.Equal(HttpStatusCode.Forbidden, (await api.Checker.GetAsync($"/api/takeoff/{path}")).StatusCode);
