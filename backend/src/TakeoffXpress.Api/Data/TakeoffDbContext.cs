@@ -61,7 +61,8 @@ public class TakeoffDbContext(DbContextOptions<TakeoffDbContext> options) : Iden
             e.HasIndex(x => x.Status);
             e.Property(x => x.SendError).HasMaxLength(500);
             e.Property(x => x.JobAddress).HasMaxLength(300);
-            foreach (var detail in new[] { nameof(Job.DeviceStyle), nameof(Job.BoxType), nameof(Job.WiringMethod), nameof(Job.RecessedType), nameof(Job.FixturesBy) }) e.Property(detail).HasMaxLength(150);
+            foreach (var detail in new[] { nameof(Job.DeviceStyle), nameof(Job.BoxType), nameof(Job.WiringMethod), nameof(Job.RecessedType), nameof(Job.FixturesBy),
+                         nameof(Job.ServiceSize), nameof(Job.ServiceType), nameof(Job.MeterLocation), nameof(Job.Panels), nameof(Job.PanelLocations), nameof(Job.UtilityDistance), nameof(Job.ElectricOrGas), nameof(Job.AcUnits), nameof(Job.CarCharger) }) e.Property(detail).HasMaxLength(150);
             e.Property(x => x.ListNotes).HasMaxLength(4000);
             e.Property(x => x.ListModel).HasMaxLength(150);
             e.Property(x => x.ListError).HasMaxLength(500);
@@ -110,6 +111,7 @@ public class TakeoffDbContext(DbContextOptions<TakeoffDbContext> options) : Iden
             e.Property(x => x.Category).HasMaxLength(20);
             e.Property(x => x.DeviceCode).HasMaxLength(40);
             e.Property(x => x.Note).HasMaxLength(300);
+            e.Property(x => x.PanelCounts).HasMaxLength(60);
         });
         b.Entity<JobEvent>(e =>
         {
@@ -121,7 +123,7 @@ public class TakeoffDbContext(DbContextOptions<TakeoffDbContext> options) : Iden
             e.Property(x => x.Code).HasMaxLength(40);
             e.Property(x => x.Name).HasMaxLength(80);
             e.Property(x => x.Hint).HasMaxLength(300);
-            e.HasData(Catalog.Devices);
+            e.HasData(Catalog.All);
         });
     }
 }

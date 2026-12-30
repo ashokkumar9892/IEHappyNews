@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -7,14 +8,12 @@ using TakeoffXpress.Api.Services;
 namespace TakeoffXpress.Api.Controllers;
 
 public record DetailsRequest(int? SupplyHouseId, string ProjectName, string? ContractorName, string? ContractorEmail, string? JobAddress, DateOnly? QuoteDate, DateOnly? RoughDate, DateOnly? TrimDate,
-    string? DeviceStyle, string? BoxType, string? WiringMethod, string? RecessedType, int? SquareFootage, string? FixturesBy);
-public record QuantityRequest(int Quantity);
-public record DeviceNumber(string Device, int Number);
-public record NewLineRequest(string Room, int Gang, List<DeviceNumber> Contents, string? Description, int Quantity);
-public record RenameRequest(string From, string To);
+    string? DeviceStyle, string? BoxType, string? WiringMethod, string? FixturesBy,
+    string? ServiceSize, string? ServiceType, string? MeterLocation, string? Panels, string? PanelLocations, string? UtilityDistance, string? ElectricOrGas, string? AcUnits, string? CarCharger);
+public record CountRequest(Dictionary<string, int?> Numbers);
 public record MaterialQuantityRequest(decimal? Quantity);
 public record NewMaterialRequest(MaterialList List, string Description, string? Unit, decimal Quantity);
-public record ApproveCountRequest(bool AcceptMissingCounts);
+public record ApproveCountRequest(bool AcceptMissingCounts, bool AcceptProblems);
 public record ApproveRequest(bool AcceptDifferences);
 public record OrderRequest(decimal Amount);
 public record DoneRequest(bool Done);
@@ -91,25 +90,30 @@ public class JobsController(TakeoffDbContext db, JobService jobs, IntakeService 
         var me = await current.RequireAsync();
         var admin = me.Role == UserRole.Admin;
         var j = await jobs.LoadAsync(id, ct);
-        var sort = await db.Devices.AsNoTracking().ToDictionaryAsync(d => d.Code, ct);
-        var counts = j.Runs.Where(r => r.Status == RunStatus.Succeeded).ToDictionary(r => r.Counter, r => r.Lines.GroupBy(LineKey.Of).ToDictionary(g => g.Key, g => g.Sum(l => l.Quantity)));
+        var done = j.Runs.Where(r => r.Status == RunStatus.Succeeded).ToList();
+        var earlier = ApprovedCount.IsEarlier(j);
         return Ok(new
         {
             j.Id, j.Reference, j.Status, j.HoldReason, j.SupplyHouseId, SupplyHouse = j.SupplyHouse?.Name, SupplyHouseEmail = j.SupplyHouse?.Email, j.ProjectName, j.ContractorName, j.ContractorEmail,
             j.SenderEmail, j.Message, j.ReceivedAt, j.ApprovedAt, Checker = j.Checker?.Name, j.Revision, j.SupplierSentAt, j.ContractorSentAt, j.SendError, j.OrderedAt,
-            j.JobAddress, j.QuoteDate, j.RoughDate, j.TrimDate, j.DeviceStyle, j.BoxType, j.WiringMethod, j.RecessedType, j.SquareFootage, j.FixturesBy, j.CountApprovedAt, j.ListNotes, j.ListModel, j.ListError,
+            j.JobAddress, j.QuoteDate, j.RoughDate, j.TrimDate, j.DeviceStyle, j.BoxType, j.WiringMethod, j.FixturesBy,
+            j.ServiceSize, j.ServiceType, j.MeterLocation, j.Panels, j.PanelLocations, j.UtilityDistance, j.ElectricOrGas, j.AcUnits, j.CarCharger, j.CountApprovedAt, j.ListNotes, j.ListModel, j.ListError,
             OrderAmount = admin ? j.OrderAmount : null, Fee = admin ? j.Fee : null, CompanyFee = admin ? j.CompanyFee : null, FeeReceivedAt = admin ? j.FeeReceivedAt : null,
             CheckerFee = admin || j.CheckerId == me.Id ? j.CheckerFee : null, CheckerPaidAt = admin || j.CheckerId == me.Id ? j.CheckerPaidAt : null,
             Files = j.Files.Select(f => new { f.Id, f.Name, f.Size }),
             Runs = j.Runs.OrderBy(r => r.Counter, StringComparer.Ordinal).Select(r => new { r.Counter, r.Model, r.Status, r.Error, r.Notes }),
-            Lines = j.Lines.OrderBy(l => l.Room, StringComparer.OrdinalIgnoreCase).ThenByDescending(l => l.Gang).ThenBy(l => sort[l.DeviceCode].Sort).Select(l => new
-            {
-                l.Id, l.Room, l.Gang, l.Sheet, Setup = Opening.Contents(l, sort), Items = Opening.Items(l).Select(i => new { Device = Opening.Name(i.Code, l.Description, sort), i.Number }),
-                l.Quantity, l.Flag, l.Confirmed, l.AddedByChecker, NeedsAnswer = JobService.NeedsAnswer(l),
-                Counts = counts.ToDictionary(c => c.Key, c => c.Value.GetValueOrDefault(LineKey.Of(l)))
-            }),
-            Materials = Lists.Ordered(j.Materials).Select(m => new { m.Id, m.List, Category = MasterCommand.Categories.GetValueOrDefault(m.Category), m.Description, m.Unit, m.Note, m.Verify, m.EstimateOnly, m.Calculated, m.Override, m.Quantity }),
-            Problems = j.Status == JobStatus.ListReview && j.Materials.Count > 0 ? ListCheck.Problems(j, j.Materials) : [],
+            CountedEarlierWay = earlier, Sheets = Sheets(j).Select(x => new { x.Number, x.Name, x.Width, x.Height }),
+            Count = earlier
+                ? ApprovedCount.Earlier(j.Lines, l => ((ReviewLine)l).Quantity ?? 0).Select(i => new { Code = "", i.Name, i.IsBox, Approved = (int?)i.Total, Counts = new Dictionary<string, int>() })
+                : j.Lines.Count == 0 ? [] : Catalog.Items.Select(d => new
+                {
+                    d.Code, d.Name, IsBox = d.Sort >= Catalog.Counted.Length, Approved = j.Lines.FirstOrDefault(l => l.DeviceCode == d.Code)?.Quantity,
+                    Counts = done.ToDictionary(r => r.Counter, r => r.Lines.Where(l => l.DeviceCode == d.Code).Sum(l => l.Quantity))
+                }),
+            CountProblems = !earlier && j.Lines.Count > 0 && j.Lines.All(l => l.Quantity is not null) ? CountCheck.Problems(ApprovedCount.All(j)) : [],
+            Materials = Lists.Ordered(j.Materials).Select(m => new { m.Id, m.List, Category = MasterCommand.CategoryName(m.Category), m.Description, m.Unit, m.Note, m.Verify, m.EstimateOnly, m.Calculated, m.Override, m.Quantity, m.Feet, m.Poles, IsBreaker = m.Category == "breaker", PanelCounts = ListCheck.PanelCounts(m) }),
+            ListFacts = ListCheck.Facts(j),
+            Problems = j.Status == JobStatus.ListReview && j.Materials.Count > 0 && !earlier ? ListCheck.Problems(j, j.Materials, ListCheck.Facts(j)) : [],
             // The history has order amounts in it, which are not the checker's business.
             Events = j.Events.Where(e => admin || j.OrderedAt is null || e.At < j.OrderedAt).OrderByDescending(e => e.Id).Select(e => new { e.At, e.Actor, e.Text })
         });
@@ -124,16 +128,39 @@ public class JobsController(TakeoffDbContext db, JobService jobs, IntakeService 
         return PhysicalFile(Path.GetFullPath(store.PathOf(f.StoredName)), "application/pdf", enableRangeProcessing: true);
     }
 
+    private static List<SheetInfo> Sheets(Job j) => j.Sheets is null ? [] : JsonSerializer.Deserialize<List<SheetInfo>>(j.Sheets)!;
+
+    /// <summary>A sheet that was counted, as a picture to put the marks on.</summary>
+    [HttpGet("{id:int}/sheets/{number:int}")]
+    public async Task<IActionResult> Sheet(int id, int number, CancellationToken ct)
+    {
+        var job = await db.Jobs.AsNoTracking().Include(j => j.Files).FirstOrDefaultAsync(j => j.Id == id, ct) ?? throw new AppException("Job not found.", 404);
+        var sheet = Sheets(job).FirstOrDefault(s => s.Number == number) ?? throw new AppException("Sheet not found.", 404);
+        return File(PlanSet.Picture(sheet, await store.ReadAsync(job.Files.OrderBy(f => f.Id).ElementAt(sheet.File).StoredName, ct)), "image/jpeg");
+    }
+
+    /// <summary>Where each program found each symbol, as parts of the sheet's width and height.</summary>
+    [HttpGet("{id:int}/symbols")]
+    public async Task<IActionResult> Symbols(int id, CancellationToken ct)
+    {
+        var job = await db.Jobs.AsNoTracking().Include(j => j.Runs).FirstOrDefaultAsync(j => j.Id == id, ct) ?? throw new AppException("Job not found.", 404);
+        var sheets = Sheets(job);
+        return Ok(job.Runs.Where(r => r.Symbols is not null && sheets.Count > 0).OrderBy(r => r.Counter, StringComparer.Ordinal).ToDictionary(r => r.Counter, r => JsonSerializer.Deserialize<List<Symbol>>(r.Symbols!)!.Select(s =>
+        {
+            var (sheet, area) = SheetInfo.Section(sheets, s.Section);
+            return new { Sheet = sheet, s.Section, X = Math.Round(area.X + s.X / 100 * area.Width, 4), Y = Math.Round(area.Y + s.Y / 100 * area.Height, 4), s.Code };
+        })));
+    }
+
     /// <summary>The lists as they are now, to look at before approving.</summary>
     [HttpGet("{id:int}/lists/{which:regex(^(supply-house|contractor|count)$)}")]
     public async Task<IActionResult> Download(int id, string which, CancellationToken ct)
     {
         var job = await jobs.LoadAsync(id, ct);
-        var devices = await db.Devices.AsNoTracking().ToDictionaryAsync(d => d.Code, ct);
         return which switch
         {
-            "count" => File(Lists.ForCount(job, devices), Lists.ExcelType, $"{job.Reference}-count.xlsx"),
-            "contractor" => File(Lists.ForContractor(job, devices), Lists.ExcelType, Lists.FileName(job, false)),
+            "count" => File(Lists.ForCount(job), Lists.ExcelType, $"{job.Reference}-count.xlsx"),
+            "contractor" => File(Lists.ForContractor(job), Lists.ExcelType, Lists.FileName(job, false)),
             _ => File(Lists.ForSupplyHouse(job), Lists.ExcelType, Lists.FileName(job, true))
         };
     }
@@ -145,18 +172,15 @@ public class JobsController(TakeoffDbContext db, JobService jobs, IntakeService 
     }
 
     [HttpPut("{id:int}")] public Task<IActionResult> Details(int id, DetailsRequest r, CancellationToken ct) => Do(a => jobs.UpdateDetailsAsync(id, r.SupplyHouseId, r.ProjectName, r.ContractorName, r.ContractorEmail,
-        new JobDetails(r.JobAddress, r.QuoteDate, r.RoughDate, r.TrimDate, r.DeviceStyle, r.BoxType, r.WiringMethod, r.RecessedType, r.SquareFootage, r.FixturesBy), a, ct));
+        new JobDetails(r.JobAddress, r.QuoteDate, r.RoughDate, r.TrimDate, r.DeviceStyle, r.BoxType, r.WiringMethod, r.FixturesBy,
+            r.ServiceSize, r.ServiceType, r.MeterLocation, r.Panels, r.PanelLocations, r.UtilityDistance, r.ElectricOrGas, r.AcUnits, r.CarCharger), a, ct));
     [HttpPost("{id:int}/release")] public Task<IActionResult> Release(int id, CancellationToken ct) => Do(a => jobs.ReleaseAsync(id, a, ct));
     [HttpPost("{id:int}/reject")] public Task<IActionResult> Reject(int id, CancellationToken ct) => Do(a => jobs.RejectAsync(id, a, ct));
     [HttpPost("{id:int}/retry")] public Task<IActionResult> Retry(int id, CancellationToken ct) => Do(a => jobs.RetryAsync(id, a, ct));
 
     // The count, the materials and the approval belong to the checker.
-    [HttpPut("{id:int}/lines/{lineId:int}"), Authorize(Policy = Policies.Checker)]
-    public Task<IActionResult> SetLine(int id, int lineId, QuantityRequest r, CancellationToken ct) => Do(a => jobs.SetLineAsync(id, lineId, r.Quantity, a, ct));
-    [HttpPost("{id:int}/lines"), Authorize(Policy = Policies.Checker)]
-    public Task<IActionResult> AddLine(int id, NewLineRequest r, CancellationToken ct) => Do(a => jobs.AddLineAsync(id, r.Room, r.Gang, r.Contents.Select(c => (c.Device, c.Number)).ToList(), r.Description, r.Quantity, a, ct));
-    [HttpPost("{id:int}/rooms/rename"), Authorize(Policy = Policies.Checker)]
-    public Task<IActionResult> Rename(int id, RenameRequest r, CancellationToken ct) => Do(a => jobs.RenameRoomAsync(id, r.From, r.To, a, ct));
+    [HttpPut("{id:int}/count"), Authorize(Policy = Policies.Checker)] public Task<IActionResult> SetCount(int id, CountRequest r, CancellationToken ct) => Do(a => jobs.SetCountAsync(id, r.Numbers, a, ct));
+    [HttpPost("{id:int}/recount"), Authorize(Policy = Policies.Checker)] public Task<IActionResult> Recount(int id, CancellationToken ct) => Do(a => jobs.RecountAsync(id, a, ct));
     [HttpPut("{id:int}/materials/{lineId:int}"), Authorize(Policy = Policies.Checker)]
     public Task<IActionResult> SetMaterial(int id, int lineId, MaterialQuantityRequest r, CancellationToken ct) => Do(a => jobs.SetMaterialAsync(id, lineId, r.Quantity, a, ct));
     [HttpPost("{id:int}/materials"), Authorize(Policy = Policies.Checker)]
@@ -164,7 +188,7 @@ public class JobsController(TakeoffDbContext db, JobService jobs, IntakeService 
     [HttpPost("{id:int}/count/approve"), Authorize(Policy = Policies.Checker)]
     public async Task<IActionResult> ApproveCount(int id, ApproveCountRequest r, CancellationToken ct)
     {
-        await jobs.ApproveCountAsync(id, await current.RequireAsync(), r.AcceptMissingCounts, ct);
+        await jobs.ApproveCountAsync(id, await current.RequireAsync(), r.AcceptMissingCounts, r.AcceptProblems, ct);
         return NoContent();
     }
     [HttpPost("{id:int}/count/reopen"), Authorize(Policy = Policies.Checker)] public Task<IActionResult> ReopenCount(int id, CancellationToken ct) => Do(a => jobs.ReopenCountAsync(id, a, ct));

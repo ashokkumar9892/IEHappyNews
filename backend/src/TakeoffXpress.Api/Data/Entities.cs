@@ -26,7 +26,7 @@ public enum RunStatus { Pending, Succeeded, Failed }
 /// <summary>The two orders of one quote: before drywall, and after drywall and paint.</summary>
 public enum MaterialList { Rough, Trim }
 
-/// <summary>One kind of opening: a box of a gang size with exactly what is in it, or a fixture location.</summary>
+/// <summary>One kind of opening in a job counted room by room, before version 2 of the master command.</summary>
 public interface IOpening
 {
     string DeviceCode { get; set; }
@@ -80,9 +80,20 @@ public class Job
     public string? DeviceStyle { get; set; }
     public string? BoxType { get; set; }
     public string? WiringMethod { get; set; }
+    /// <summary>This and SquareFootage are from version 1 of the master command. Nothing asks for them now.</summary>
     public string? RecessedType { get; set; }
     public int? SquareFootage { get; set; }
     public string? FixturesBy { get; set; }
+    // The service is usually not on the plans, so the contractor has to be asked.
+    public string? ServiceSize { get; set; }
+    public string? ServiceType { get; set; }
+    public string? MeterLocation { get; set; }
+    public string? Panels { get; set; }
+    public string? PanelLocations { get; set; }
+    public string? UtilityDistance { get; set; }
+    public string? ElectricOrGas { get; set; }
+    public string? AcUnits { get; set; }
+    public string? CarCharger { get; set; }
 
     /// <summary>Set while one server is counting this job or making its lists; another may take over after it passes.</summary>
     public DateTime? LeaseUntil { get; set; }
@@ -95,6 +106,10 @@ public class Job
     /// <summary>Which program made the lists.</summary>
     public string? ListModel { get; set; }
     public string? ListError { get; set; }
+    /// <summary>The sheets that were cut into sections, as JSON (SheetInfo).</summary>
+    public string? Sheets { get; set; }
+    /// <summary>Panels, scale and what is not included, as JSON (ListFacts).</summary>
+    public string? ListFacts { get; set; }
 
     public string? CheckerId { get; set; }
     public TakeoffUser? Checker { get; set; }
@@ -152,6 +167,9 @@ public class CountRun
     public string? Error { get; set; }
     public string? Notes { get; set; }
     public DateTime? FinishedAt { get; set; }
+    /// <summary>Where each counted symbol is, as JSON (Symbol). For marking the plan, never for a list.</summary>
+    public string? Symbols { get; set; }
+    /// <summary>The program's whole-house total of each item. Counts from before version 2 have a line for each room and box instead.</summary>
     public List<CountLine> Lines { get; set; } = [];
 }
 
@@ -174,7 +192,7 @@ public class CountLine : IOpening
     public string? Note { get; set; }
 }
 
-/// <summary>The count the checker works on: one kind of opening in one room.</summary>
+/// <summary>The approved number of one item for the whole house. Before version 2, of one kind of opening in one room.</summary>
 public class ReviewLine : IOpening
 {
     public int Id { get; set; }
@@ -187,7 +205,7 @@ public class ReviewLine : IOpening
     /// <summary>What is in one opening, as "code:number" pairs. Empty when it is one of DeviceCode.</summary>
     public string Contents { get; set; } = "";
     public string? Sheet { get; set; }
-    /// <summary>Openings. Null when the programs disagree with no majority: the checker has to enter a number.</summary>
+    /// <summary>Null until the checker fills it in.</summary>
     public int? Quantity { get; set; }
     /// <summary>Why a person must look at this line. Null when all programs agree.</summary>
     public string? Flag { get; set; }
@@ -214,6 +232,12 @@ public class MaterialLine
     public bool EstimateOnly { get; set; }
     public string Description { get; set; } = "";
     public string Unit { get; set; } = "ea";
+    /// <summary>Estimated feet of a wire line, the 15% included.</summary>
+    public decimal? Feet { get; set; }
+    /// <summary>Spaces one breaker takes.</summary>
+    public int Poles { get; set; }
+    /// <summary>How many of a breaker go in each panel, such as "3,2".</summary>
+    public string PanelCounts { get; set; } = "";
     public decimal Calculated { get; set; }
     /// <summary>The checker's own number. Zero leaves the line out.</summary>
     public decimal? Override { get; set; }

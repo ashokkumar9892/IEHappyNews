@@ -1099,3 +1099,444 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    ALTER TABLE [takeoff].[MaterialLines] ADD [Feet] decimal(12,2) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    ALTER TABLE [takeoff].[MaterialLines] ADD [PanelCounts] nvarchar(60) NOT NULL DEFAULT N'';
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    ALTER TABLE [takeoff].[MaterialLines] ADD [Poles] int NOT NULL DEFAULT 0;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    ALTER TABLE [takeoff].[Jobs] ADD [AcUnits] nvarchar(150) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    ALTER TABLE [takeoff].[Jobs] ADD [CarCharger] nvarchar(150) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    ALTER TABLE [takeoff].[Jobs] ADD [ElectricOrGas] nvarchar(150) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    ALTER TABLE [takeoff].[Jobs] ADD [ListFacts] nvarchar(max) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    ALTER TABLE [takeoff].[Jobs] ADD [MeterLocation] nvarchar(150) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    ALTER TABLE [takeoff].[Jobs] ADD [PanelLocations] nvarchar(150) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    ALTER TABLE [takeoff].[Jobs] ADD [Panels] nvarchar(150) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    ALTER TABLE [takeoff].[Jobs] ADD [ServiceSize] nvarchar(150) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    ALTER TABLE [takeoff].[Jobs] ADD [ServiceType] nvarchar(150) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    ALTER TABLE [takeoff].[Jobs] ADD [Sheets] nvarchar(max) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    ALTER TABLE [takeoff].[Jobs] ADD [UtilityDistance] nvarchar(150) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    ALTER TABLE [takeoff].[CountRuns] ADD [Symbols] nvarchar(max) NULL;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N'''', [Sort] = 38
+    WHERE [Code] = N''data_jack'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N'''', [Sort] = 10
+    WHERE [Code] = N''dimmer'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N'''', [Sort] = 41
+    WHERE [Code] = N''disconnect'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N'''', [Sort] = 23
+    WHERE [Code] = N''doorbell'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N'''', [Sort] = 40
+    WHERE [Code] = N''equipment'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N'''', [Sort] = 18
+    WHERE [Code] = N''fan_ceiling'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N'''', [Sort] = 19
+    WHERE [Code] = N''fan_exhaust'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N'''', [Name] = N''Ceiling light fixture'', [Sort] = 14
+    WHERE [Code] = N''light_ceiling'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N'''', [Name] = N''Exterior wall light'', [Sort] = 16
+    WHERE [Code] = N''light_exterior'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N'''', [Sort] = 37
+    WHERE [Code] = N''light_linear'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N'''', [Sort] = 34
+    WHERE [Code] = N''light_pendant'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N'''', [Sort] = 35
+    WHERE [Code] = N''light_recessed'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N'''', [Sort] = 36
+    WHERE [Code] = N''light_stair'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N'''', [Name] = N''Vanity or indoor wall light'', [Sort] = 15
+    WHERE [Code] = N''light_wall'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N'''', [Sort] = 43
+    WHERE [Code] = N''other'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N'''', [Sort] = 42
+    WHERE [Code] = N''panel'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N''''
+    WHERE [Code] = N''receptacle'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N'''', [Name] = N''240V receptacle''
+    WHERE [Code] = N''receptacle_240'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N'''', [Name] = N''GFCI receptacle, indoor or garage''
+    WHERE [Code] = N''receptacle_gfci'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N'''', [Sort] = 32
+    WHERE [Code] = N''receptacle_special'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N'''', [Name] = N''Weatherproof GFCI receptacle''
+    WHERE [Code] = N''receptacle_wp'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N'''', [Sort] = 33
+    WHERE [Code] = N''sensor'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N'''', [Name] = N''Smoke/CO alarm'', [Sort] = 21
+    WHERE [Code] = N''smoke_co'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N'''', [Sort] = 7
+    WHERE [Code] = N''switch_1p'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N'''', [Sort] = 8
+    WHERE [Code] = N''switch_3w'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N'''', [Sort] = 9
+    WHERE [Code] = N''switch_4w'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N'''', [Sort] = 24
+    WHERE [Code] = N''thermostat'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    EXEC(N'UPDATE [takeoff].[Devices] SET [Hint] = N'''', [Sort] = 39
+    WHERE [Code] = N''tv_jack'';
+    SELECT @@ROWCOUNT');
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'Code', N'Hint', N'Name', N'Sort') AND [object_id] = OBJECT_ID(N'[takeoff].[Devices]'))
+        SET IDENTITY_INSERT [takeoff].[Devices] ON;
+    EXEC(N'INSERT INTO [takeoff].[Devices] ([Code], [Hint], [Name], [Sort])
+    VALUES (N''box_1'', N'''', N''Switch box, 1-gang'', 25),
+    (N''box_2'', N'''', N''Switch box, 2-gang'', 26),
+    (N''box_3'', N'''', N''Switch box, 3-gang'', 27),
+    (N''box_4'', N'''', N''Switch box, 4-gang'', 28),
+    (N''box_5'', N'''', N''Switch box, 5-gang or larger'', 29),
+    (N''fan_wired'', N'''', N''Wired fan location with no light drawn'', 31),
+    (N''fan_wired_light'', N'''', N''Wired fan location with a light drawn'', 30),
+    (N''light_flood'', N'''', N''Flood light'', 17),
+    (N''light_led_dry'', N'''', N''Recessed or surface LED light, dry location'', 11),
+    (N''light_led_outdoor'', N'''', N''Recessed or surface LED light, outdoor'', 13),
+    (N''light_led_wet'', N'''', N''Recessed or surface LED light, tub or shower'', 12),
+    (N''receptacle_ceiling'', N'''', N''Ceiling receptacle'', 6),
+    (N''receptacle_floor'', N'''', N''Floor receptacle'', 4),
+    (N''receptacle_popup'', N'''', N''Counter pop-up receptacle'', 5),
+    (N''smoke'', N'''', N''Smoke alarm'', 20),
+    (N''tv_data'', N'''', N''TV or data outlet'', 22)');
+    IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE [name] IN (N'Code', N'Hint', N'Name', N'Sort') AND [object_id] = OBJECT_ID(N'[takeoff].[Devices]'))
+        SET IDENTITY_INSERT [takeoff].[Devices] OFF;
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [takeoff].[__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261229234926_WholeHouseCount'
+)
+BEGIN
+    INSERT INTO [takeoff].[__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261229234926_WholeHouseCount', N'10.0.16');
+END;
+
+COMMIT;
+GO
+

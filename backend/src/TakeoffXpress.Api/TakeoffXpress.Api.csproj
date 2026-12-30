@@ -31,6 +31,13 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.*" />
+    <PackageReference Include="PdfPig" Version="0.1.16" />
+    <PackageReference Include="PDFtoImage" Version="6.1.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Mike's master command, word for word. The program only fills in the double braces. -->
+    <EmbeddedResource Include="Services\MasterCommand.txt" LogicalName="MasterCommand.txt" />
   </ItemGroup>
 
 </Project>

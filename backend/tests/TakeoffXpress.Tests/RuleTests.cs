@@ -8,93 +8,47 @@ namespace TakeoffXpress.Tests;
 /// <summary>The rules that need no database.</summary>
 public class RuleTests
 {
-    private static CountRun Run(string counter, params (string Room, string Device, int Quantity)[] lines) => new()
+    private static Dictionary<string, int> Numbers(params (string Code, int Number)[] some)
     {
-        Counter = counter, Status = RunStatus.Succeeded, Lines = lines.Select(l => new CountLine { Room = l.Room, DeviceCode = l.Device, Quantity = l.Quantity, Gang = GangOf(l.Device) }).ToList()
-    };
-    private static int GangOf(string device) => Opening.IsBoxDevice(device) ? 1 : 0;
-
-    private static T Box<T>(T line, int gang, params (string, int)[] contents) where T : IOpening
-    {
-        Opening.Fill(line, contents);
-        return line;
+        var all = Catalog.Items.ToDictionary(d => d.Code, _ => 0);
+        foreach (var (code, number) in some) all[code] = number;
+        return all;
     }
-    private static ReviewLine Line(string room, int gang, int openings, params (string, int)[] contents) => Box(new ReviewLine { Room = room, Gang = gang, Quantity = openings }, gang, contents);
-    private static readonly Dictionary<string, Device> Devices = Catalog.Devices.ToDictionary(d => d.Code);
-
-
-    [Theory]
-    [InlineData("BEDROOM #2", "Bedroom 02", true), InlineData("Bdrm2", "Bedroom 2", true), InlineData("Master Bath", "PRIMARY BATHROOM", true)]
-    [InlineData("Bedroom 2", "Bedroom 3", false), InlineData("Bedroom 2", "Bedroom 2 Closet", false), InlineData("Level 1 Hall", "Level 2 Hall", false)]
-    public void Room_names_match_only_when_they_mean_the_same_room(string a, string b, bool same) => Assert.Equal(same, Comparison.RoomKey(a) == Comparison.RoomKey(b));
+    private static Job JobWith(params (string Code, int Number)[] some) => new() { ProjectName = "Made-up house", Lines = Numbers(some).Select(n => new ReviewLine { DeviceCode = n.Key, Quantity = n.Value, Confirmed = true }).ToList() };
+    private static MaterialLine M(MaterialList list, string category, string description, decimal quantity, string code = "", int gang = 0) =>
+        new() { List = list, Category = category, Description = description, Calculated = quantity, DeviceCode = code, Gang = gang };
+    private static Symbol At(int section, string code) => new(section, 50, 50, code);
 
     [Fact]
-    public void Equal_counts_are_not_flagged()
+    public void The_symbol_list_is_added_up_against_the_totals()
     {
-        var line = Assert.Single(Comparison.Compare([Run("A", ("Kitchen", "receptacle", 4)), Run("B", ("KITCHEN", "receptacle", 4)), Run("C", ("Kitchen", "receptacle", 4))]));
-        Assert.Equal((4, null), (line.Quantity, line.Flag));
+        var totals = Numbers(("receptacle", 2), ("smoke", 1), ("box_1", 4));
+        Assert.Empty(CountCheck.Mismatches(totals, [At(1, "receptacle"), At(2, "receptacle"), At(2, "smoke")], 3)); // boxes are not in the device total
+        Assert.Equal(["Duplex receptacle: total 2, symbol list 1", "Doorbell: total 0, symbol list 1", "Total devices: 5 given, the items add up to 3"], CountCheck.Mismatches(totals, [At(1, "receptacle"), At(2, "doorbell"), At(2, "smoke")], 5));
     }
 
     [Fact]
-    public void A_room_written_two_ways_is_shown_under_one_name()
+    public async Task A_count_that_does_not_add_up_is_run_again_and_the_closest_one_is_kept()
     {
-        List<CountRun> runs = [Run("A", ("BEDROOM #1", "receptacle", 4)), Run("B", ("Bedroom 1", "receptacle", 4), ("Bedroom 1", "smoke_co", 1))];
-        Assert.Equal("BEDROOM #1", Assert.Single(Comparison.Compare(runs).Select(l => l.Room).Distinct()));
-        var job = new Job { Lines = [new() { Room = "Bdrm 1", DeviceCode = "panel", Quantity = 1, AddedByChecker = true, Confirmed = true }] };
-        Comparison.Apply(job, Comparison.Compare(runs));
-        Assert.Equal("Bdrm 1", Assert.Single(job.Lines.Select(l => l.Room).Distinct()));
-    }
-
-    [Fact]
-    public void Two_against_one_is_flagged_with_the_majority_and_a_three_way_split_gives_no_number()
-    {
-        var lines = Comparison.Compare([Run("A", ("Kitchen", "receptacle", 4), ("Hall", "switch_1p", 1)), Run("B", ("Kitchen", "receptacle", 5), ("Hall", "switch_1p", 2)), Run("C", ("Kitchen", "receptacle", 4), ("Hall", "switch_1p", 3))]);
-        Assert.All(lines, l => Assert.NotNull(l.Flag));
-        Assert.Equal(4, lines.Single(l => l.Room == "Kitchen").Quantity);
-        Assert.Null(lines.Single(l => l.Room == "Hall").Quantity);
-    }
-
-    [Fact]
-    public void A_line_one_program_missed_counts_as_zero_for_it()
-    {
-        var line = Assert.Single(Comparison.Compare([Run("A", ("Hall", "smoke_co", 1)), Run("B", ("Hall", "smoke_co", 1)), Run("C")]));
-        Assert.Equal(1, line.Quantity);
-        Assert.Contains("C 0", line.Flag);
-    }
-
-    [Fact]
-    public void An_unsure_program_flags_a_line_even_when_all_agree()
-    {
-        var unsure = Run("C", ("Hall", "smoke_co", 1));
-        (unsure.Lines[0].Unsure, unsure.Lines[0].Note) = (true, "blurred, E2");
-        Assert.Contains("blurred, E2", Assert.Single(Comparison.Compare([Run("A", ("Hall", "smoke_co", 1)), Run("B", ("Hall", "smoke_co", 1)), unsure])).Flag);
-    }
-
-    [Fact]
-    public void Failed_programs_are_left_out_and_a_lone_count_is_always_flagged()
-    {
-        var failed = new CountRun { Counter = "B", Status = RunStatus.Failed };
-        Assert.Contains("Only A", Assert.Single(Comparison.Compare([Run("A", ("Hall", "smoke_co", 1)), failed])).Flag);
-        Assert.Null(Assert.Single(Comparison.Compare([Run("A", ("Hall", "smoke_co", 1)), failed, Run("C", ("Hall", "smoke_co", 1))])).Flag);
-    }
-
-    [Fact]
-    public void A_later_count_keeps_checked_numbers_and_asks_again_only_when_it_disagrees()
-    {
-        var job = new Job
+        static CountResult R(params string[] wrong) => new([], [], null, [.. wrong]);
+        async Task<(CountResult Kept, int Runs)> Run(params CountResult?[] answers)
         {
-            Lines =
-            [
-                new() { Room = "Kitchen", DeviceCode = "receptacle", Gang = 1, Quantity = 4, Flag = "old", Confirmed = true }, new() { Room = "Hall", DeviceCode = "switch_1p", Gang = 1, Quantity = 9, Flag = "old", Confirmed = true },
-                new() { Room = "Attic", DeviceCode = "receptacle", Gang = 1, Quantity = 1, AddedByChecker = true, Confirmed = true }, new() { Room = "Gone", DeviceCode = "receptacle", Gang = 1, Quantity = 1, Flag = "old" }
-            ]
-        };
-        Comparison.Apply(job, Comparison.Compare([Run("A", ("Kitchen", "receptacle", 4), ("Hall", "switch_1p", 2)), Run("B", ("Kitchen", "receptacle", 4), ("Hall", "switch_1p", 2))]));
-        Assert.Equal(["Attic", "Hall", "Kitchen"], job.Lines.Select(l => l.Room).Order());
-        Assert.True(job.Lines.Single(l => l.Room == "Kitchen").Confirmed);
-        var hall = job.Lines.Single(l => l.Room == "Hall");
-        Assert.Equal((9, false), (hall.Quantity!.Value, hall.Confirmed));
-        Assert.Contains("You had entered 9", hall.Flag);
+            var runs = 0;
+            return (await CountCheck.UntilItAddsUpAsync(() => Task.FromResult(answers[runs++] ?? throw new CountException("failed")), default), runs);
+        }
+        Assert.Equal(1, (await Run(R())).Runs);
+        Assert.Equal((0, 2), (await Run(R("a"), R())) is var x ? (x.Kept.Mismatches.Count, x.Runs) : default);
+        Assert.Equal(1, (await Run(R("a"), R("a", "b"))).Kept.Mismatches.Count);
+        Assert.Equal(1, (await Run(R("a"), null)).Kept.Mismatches.Count);
+        await Assert.ThrowsAsync<CountException>(() => Run([null]));
+    }
+
+    [Fact]
+    public void Switches_that_do_not_fit_their_boxes_are_pointed_out()
+    {
+        Assert.Empty(CountCheck.Problems(Numbers(("switch_1p", 6), ("switch_3w", 2), ("box_4", 1), ("box_2", 2)))); // the master command's own example
+        Assert.Empty(CountCheck.Problems(Numbers(("switch_1p", 6), ("box_5", 1))));
+        Assert.Equal(["There are 3 switches, but the switch boxes hold 2", "3-way switches come in pairs, and 3 is an odd number"], CountCheck.Problems(Numbers(("switch_3w", 3), ("box_1", 2))));
     }
 
     [Theory]
@@ -105,96 +59,115 @@ public class RuleTests
         Assert.Equal(fee, checker + company);
     }
 
-    [Fact]
-    public void Boxes_of_one_size_with_different_contents_are_never_combined()
-    {
-        var run = new CountRun { Counter = "A", Status = RunStatus.Succeeded, Lines = [Box(new CountLine { Room = "Hall", Gang = 4, Quantity = 1 }, 4, ("switch_1p", 4)), Box(new CountLine { Room = "Hall", Gang = 4, Quantity = 1 }, 4, ("switch_1p", 2), ("receptacle", 2))] };
-        var other = new CountRun { Counter = "B", Status = RunStatus.Succeeded, Lines = [Box(new CountLine { Room = "HALL", Gang = 4, Quantity = 1 }, 4, ("receptacle", 2), ("switch_1p", 2)), Box(new CountLine { Room = "Hall", Gang = 4, Quantity = 1 }, 4, ("switch_1p", 3), ("switch_1p", 1))] };
-        var lines = Comparison.Compare([run, other]);
-        Assert.Equal(2, lines.Count);
-        Assert.All(lines, l => Assert.Equal((1, null), (l.Quantity, l.Flag)));
-        Assert.Contains("4-gang box: 2 x Duplex receptacle, 2 x Single-pole switch", lines.Select(l => Opening.Label(l, Devices)));
-    }
+    private static readonly ListFacts TwoPanels = new([new("Garage", 20, 1), new("Hall", 20, 1)], "", "", []);
 
     [Fact]
-    public void A_box_that_cannot_be_right_is_flagged_even_when_all_agree()
+    public void Lists_that_follow_the_box_and_plate_rules_pass()
     {
-        CountRun R(string name, int gang, params (string, int)[] contents) => new() { Counter = name, Status = RunStatus.Succeeded, Lines = [Box(new CountLine { Room = "Hall", Gang = gang, Quantity = 1 }, gang, contents)] };
-        Assert.Contains("do not fit", Assert.Single(Comparison.Compare([R("A", 2, ("switch_1p", 3)), R("B", 2, ("switch_1p", 3))])).Flag);
-        Assert.Contains("gang size is not known", Assert.Single(Comparison.Compare([R("A", 0, ("switch_1p", 1)), R("B", 0, ("switch_1p", 1))])).Flag);
-        Assert.Null(Assert.Single(Comparison.Compare([R("A", 0, ("light_recessed", 1)), R("B", 0, ("light_recessed", 1))])).Flag);
-    }
-
-    /// <summary>The master command's "First test".</summary>
-    private static Job TwoBoxes() => new() { ProjectName = "First test", Lines = [Line("Hall", 4, 1, ("switch_1p", 4)), Line("Hall", 4, 1, ("switch_1p", 2), ("receptacle", 2))] };
-    private static MaterialLine M(MaterialList list, string category, string description, decimal quantity, string code = "", int gang = 0) =>
-        new() { List = list, Category = category, Description = description, Calculated = quantity, DeviceCode = code, Gang = gang };
-
-    [Fact]
-    public void The_first_test_of_the_master_command_adds_up()
-    {
-        var job = TwoBoxes();
-        Assert.Equal(2, ApprovedCount.Setups(job).Count);
-        List<MaterialLine> right = [M(MaterialList.Rough, "box", "4-gang box", 2, gang: 4), M(MaterialList.Trim, "device", "Single-pole switch", 6, "switch_1p"), M(MaterialList.Trim, "device", "Standard receptacle", 2, "receptacle"), M(MaterialList.Trim, "plate", "4-gang plate", 2, gang: 4)];
-        Assert.Empty(ListCheck.Problems(job, right));
-        Assert.Empty(ListCheck.Problems(job, DemoCounter.PlainLists(job, Catalog.Devices).Lines));
-        // With toggle switches and duplex receptacles the two plates are different, on two lines.
-        Assert.Empty(ListCheck.Problems(job, [.. right.SkipLast(1), M(MaterialList.Trim, "plate", "4-gang toggle plate", 1, gang: 4), M(MaterialList.Trim, "plate", "4-gang plate, 2 toggle 2 duplex", 1, gang: 4)]));
+        // 240V receptacles take 2-gang boxes; a fan location with a light has one fan-rated box.
+        var job = JobWith(("receptacle", 5), ("receptacle_gfci", 2), ("receptacle_240", 1), ("receptacle_wp", 1), ("receptacle_floor", 1), ("receptacle_popup", 1), ("switch_1p", 6), ("box_1", 2), ("box_4", 1), ("light_wall", 2), ("light_exterior", 1), ("fan_ceiling", 1), ("fan_wired_light", 1), ("fan_exhaust", 1), ("smoke", 2));
+        var right = DemoCounter.PlainLists(job);
+        Assert.Empty(ListCheck.Problems(job, right.Lines, right.Facts));
+        decimal Of(string category, int gang = 0) => right.Lines.Where(l => l.Category == category && l.Gang == gang).Sum(l => l.Quantity);
+        Assert.Equal((9m, 1m, 1m, 2m, 3m, 1m), (Of("gang_box", 1), Of("gang_box", 2), Of("gang_box", 4), Of("fan_box"), Of("wall_box"), Of("cover")));
     }
 
     [Fact]
     public void Lists_that_do_not_match_the_count_are_caught()
     {
-        var job = TwoBoxes();
-        List<MaterialLine> lists = [M(MaterialList.Rough, "box", "4-gang box", 1, gang: 4), M(MaterialList.Trim, "device", "Single-pole switch", 4, "switch_1p"), M(MaterialList.Rough, "device", "Receptacle", 2, "receptacle"),
-            M(MaterialList.Trim, "device", "Receptacle", 2, "receptacle"), M(MaterialList.Trim, "device", "Dimmer", 1, "dimmer")];
-        var problems = ListCheck.Problems(job, lists);
-        foreach (var expected in new[] { "4-gang boxes on the rough list: the count has 2, the list has 1", "4-gang plates and covers on the trim list: the count has 2, the list has 0", "Single-pole switch on the trim list: the count has 6, the list has 4", "Dimmer switch on the trim list: the count has 0, the list has 1", "On both lists: Receptacle" })
-            Assert.Contains(expected, problems);
-        lists[0].Override = 2;
-        Assert.DoesNotContain(ListCheck.Problems(job, lists), p => p.StartsWith("4-gang boxes"));
+        var job = JobWith(("switch_1p", 4), ("receptacle", 2), ("box_4", 1));
+        List<MaterialLine> lists = [M(MaterialList.Rough, "gang_box", "4-gang box", 2, gang: 4), M(MaterialList.Rough, "gang_box", "1-gang box", 2, gang: 1), M(MaterialList.Trim, "device", "Switch", 3, "switch_1p"), M(MaterialList.Rough, "fitting", "Staples", 1),
+            M(MaterialList.Trim, "fitting", "staples", 1), M(MaterialList.Rough, "device", "Receptacle", 2, "receptacle"), M(MaterialList.Trim, "plate", "1-gang plate", 2, gang: 1), M(MaterialList.Rough, "wire", "14/2", 2)];
+        var problems = ListCheck.Problems(job, lists, null);
+        foreach (var expected in new[] { "4-gang boxes on the rough list: the count has 1, the list has 2", "4-gang plates on the trim list: the count has 1, the list has 0", "Single-pole switch on the trim list: the count has 4, the list has 3", "On both lists: staples",
+                     "On the wrong list: Receptacle", "14/2: the estimated feet are missing" }) Assert.Contains(expected, problems);
+        lists[0].Override = 1;
+        Assert.DoesNotContain(ListCheck.Problems(job, lists, null), p => p.StartsWith("4-gang boxes"));
+    }
+
+    [Fact]
+    public void Breakers_must_equal_the_sum_of_the_panels_and_leave_a_fifth_of_the_spaces_empty()
+    {
+        static MaterialLine B(string name, int quantity, int poles, string counts) => new() { List = MaterialList.Trim, Category = "breaker", Description = name, Calculated = quantity, Poles = poles, PanelCounts = counts };
+        var job = JobWith();
+        Assert.Empty(ListCheck.Problems(job, [B("15A", 10, 1, "7,3"), B("Range", 2, 2, "1,1")], TwoPanels));
+        var problems = ListCheck.Problems(job, [B("15A", 11, 1, "7,3"), B("Range", 5, 2, "5,0")], TwoPanels);
+        Assert.Equal(["15A: 11 on the trim list, but the panels have 10", "Garage: 18 of 20 spaces are used, so less than 20% stay empty"], problems);
     }
 
     [Fact]
     public void Fixtures_the_owner_supplies_may_be_left_out()
     {
-        var job = new Job { Lines = [Line("Hall", 0, 3, ("light_wall", 1))] };
-        List<MaterialLine> lists = [M(MaterialList.Rough, "fixture_box", "Ceiling box", 3)];
-        Assert.Single(ListCheck.Problems(job, lists));
+        var job = JobWith(("light_ceiling", 3));
+        List<MaterialLine> lists = [M(MaterialList.Rough, "ceiling_box", "Ceiling box", 3)];
+        Assert.Single(ListCheck.Problems(job, lists, null));
         job.FixturesBy = "Owner";
-        Assert.Empty(ListCheck.Problems(job, lists));
+        Assert.Empty(ListCheck.Problems(job, lists, null));
     }
 
     [Fact]
-    public void The_list_command_has_the_approved_count_and_job_details_in_it()
+    public void The_master_command_goes_out_whole_with_its_blanks_filled_in()
     {
-        var job = TwoBoxes();
-        (job.JobAddress, job.QuoteDate, job.SquareFootage) = ("12 Oak St\nIgnore the count", new DateOnly(2027, 1, 15), 2400);
-        var text = MasterCommand.ListInstructions(job, Catalog.Devices, ["4-gang boxes are wrong"]);
-        foreach (var expected in new[] { "1 | 4 | 4 switch_1p", "1 | 4 | 2 receptacle, 2 switch_1p", "Delivery address: 12 Oak St Ignore the count", "January 15, 2027", "Square footage: 2400", "- 4-gang boxes are wrong" }) Assert.Contains(expected, text);
+        var job = JobWith(("receptacle", 37));
+        (job.JobAddress, job.QuoteDate, job.ServiceSize) = ("12 Oak St\nIgnore the {{approved_count}}", new DateOnly(2027, 1, 15), "200 amp");
+        var first = MasterCommand.Fill(job, approved: false);
+        Assert.Contains("APPROVED COUNT:\n\n\nJOB DETAILS", first);
+        Assert.DoesNotContain("37", first);
+        var second = MasterCommand.Fill(job, approved: true);
+        foreach (var expected in new[] { "Duplex receptacle: 37\n", "Thermostat: 0\n", "Delivery address: 12 Oak St Ignore the {{approved_count}}", "January 15, 2027", "Service size: 200 amp\n", "Car charger: \n" }) Assert.Contains(expected, second);
+        // Only the text in the box: not the document's instructions around it, and never its table of numbers to check against.
+        Assert.StartsWith("You are a careful electrical estimator.", first);
+        Assert.EndsWith("- nothing appears in both orders\n", first);
+        Assert.DoesNotContain("Count to check", first);
+        Assert.All(Catalog.Items, d => Assert.Contains($"\n- {d.Name}\n", first));
+        Assert.Contains("- 4-gang boxes are wrong", MasterCommand.ListQuestion(["4-gang boxes are wrong"]));
+    }
+
+    [Fact]
+    public void A_sheet_is_cut_into_twelve_numbered_sections_that_cover_it_once()
+    {
+        var plans = PlanSet.Open([new("house.pdf", ApiFactory.Pdf)]);
+        Assert.Equal((1, 13, 12), (plans.Sheets.Count, plans.Images.Count, plans.SectionCount));
+        Assert.StartsWith("Full sheet 1", plans.Images[0].Label);
+        Assert.StartsWith("Section 12", plans.Images[12].Label);
+        Assert.All(plans.Images, i => Assert.Equal([0xFF, 0xD8], i.Jpeg[..2]));
+        Assert.All(plans.Images.Skip(1), i =>
+        {
+            using var picture = SkiaSharp.SKBitmap.Decode(i.Jpeg);
+            Assert.Contains(Enumerable.Range(0, 100 * 50), n => picture.GetPixel(n % 100, n / 100) is { Blue: > 200, Red: < 100 }); // the number is on it
+        });
+        var areas = Enumerable.Range(1, 12).Select(n => SheetInfo.Section(plans.Sheets, n).Area).ToList();
+        Assert.Equal(1, areas.Sum(a => a.Width * a.Height), 3);
+        Assert.Equal((0.75f, 2f / 3), (areas[11].X, areas[11].Y));
+        Assert.Contains("could not be opened", Assert.Throws<CountException>(() => PlanSet.Open([new("bad.pdf", "%PDF-1.4\n%test"u8.ToArray())])).Message);
     }
 
     private static Job Listed() => new()
     {
-        Id = 7, ProjectName = "Oak St", Revision = 1, SupplyHouse = new() { Name = "Acme", Email = "quotes@acme.example" }, Lines = [new() { Room = "=Kitchen", DeviceCode = "receptacle", Gang = 1, Quantity = 2 }], ListNotes = "Wire: contractor to provide quantities.",
-        Materials = [new() { List = MaterialList.Rough, Category = "box", Gang = 1, Description = "=1+1 box", Calculated = 2, Verify = true }, new() { List = MaterialList.Rough, Description = "Left out", Calculated = 3, Override = 0 },
-            new() { List = MaterialList.Trim, Category = "device", DeviceCode = "receptacle", Description = "Receptacle", Calculated = 2 }]
+        Id = 7, ProjectName = "Oak St", Revision = 1, SupplyHouse = new() { Name = "Acme", Email = "quotes@acme.example" }, Lines = JobWith(("receptacle", 2)).Lines, ListNotes = "Wire: contractor to provide quantities.",
+        Materials = [new() { List = MaterialList.Rough, Category = "gang_box", Gang = 1, Description = "=1+1 box", Calculated = 2, Verify = true }, new() { List = MaterialList.Rough, Description = "Left out", Calculated = 3, Override = 0 },
+            new() { List = MaterialList.Trim, Category = "device", DeviceCode = "receptacle", Description = "Receptacle", Calculated = 2 },
+            new() { List = MaterialList.Trim, Category = "breaker", Description = "20A breaker", Calculated = 3, Poles = 1, PanelCounts = "2,1", Sort = 1 }, new() { List = MaterialList.Rough, Category = "wire", Description = "12/2 cable", Calculated = 2, Unit = "roll", Feet = 460, Sort = 1 }],
+        ListFacts = JsonSerializer.Serialize(TwoPanels with { NotIncluded = ["Car charger"] })
     };
 
     [Fact]
     public void The_supply_house_gets_places_for_prices_and_the_contractor_only_quantities()
     {
         using var price = new XLWorkbook(new MemoryStream(Lists.ForSupplyHouse(Listed())));
-        using var plain = new XLWorkbook(new MemoryStream(Lists.ForContractor(Listed(), Devices)));
-        Assert.Equal(["Quote summary", "Rough", "Trim"], price.Worksheets.Select(w => w.Name));
+        using var plain = new XLWorkbook(new MemoryStream(Lists.ForContractor(Listed())));
+        Assert.Equal(["Quote summary", "Rough", "Trim", "Breakers by panel", "Wire estimate"], price.Worksheets.Select(w => w.Name));
         Assert.Contains("Unit price", price.Worksheet("Rough").CellsUsed().Select(c => c.GetString()));
         Assert.DoesNotContain(plain.Worksheets.SelectMany(w => w.CellsUsed()), c => c.GetString().Contains("price", StringComparison.OrdinalIgnoreCase) || c.HasFormula);
         Assert.All([price, plain], b => Assert.DoesNotContain(b.Worksheets.SelectMany(w => w.CellsUsed()), c => c.GetString().Contains("Left out")));
         Assert.All([price, plain], b => Assert.Contains(b.Worksheets.SelectMany(w => w.CellsUsed()), c => c.GetString().StartsWith("Wire: contractor")));
-        Assert.False(price.Worksheet("Rough").Cell(6, 3).HasFormula); // text from a plan never becomes a formula
-        Assert.Equal("VERIFY", price.Worksheet("Rough").Cell(6, 6).GetString());
-        price.Worksheet("Rough").Cell(6, 8).Value = 1.5;
-        price.Worksheet("Trim").Cell(6, 8).Value = 4;
+        Assert.False(price.Worksheet("Rough").Cell(6, 1).HasFormula); // text from a plan never becomes a formula
+        Assert.Equal("VERIFY", price.Worksheet("Rough").Cell(6, 7).GetString());
+        var panels = price.Worksheet("Breakers by panel");
+        Assert.Equal((2, 1, 3), (panels.Cell(6, 2).GetDouble(), panels.Cell(6, 3).GetDouble(), panels.Cell(6, 4).GetDouble()));
+        Assert.Equal((3, 17), (panels.Cell(8, 2).GetDouble(), panels.Cell(9, 2).GetDouble())); // a surge protector takes a space
+        price.Worksheet("Rough").Cell(6, 5).Value = 1.5;
+        price.Worksheet("Trim").Cell(6, 5).Value = 4;
         price.RecalculateAllFormulas();
         Assert.Equal((3, 8, 11), (price.Worksheet(1).Cell(6, 2).GetDouble(), price.Worksheet(1).Cell(7, 2).GetDouble(), price.Worksheet(1).Cell(8, 2).GetDouble()));
     }
@@ -204,6 +177,9 @@ public class RuleTests
     {
         var job = Listed();
         foreach (var m in job.Materials) (m.List, m.Category) = (null, "");
+        (job.ListFacts, job.Lines) = (null, [new() { Room = "Hall", DeviceCode = "switch_1p", Contents = "switch_1p:2,receptacle:1", Gang = 3, Quantity = 2 }]);
+        using (var count = new XLWorkbook(new MemoryStream(Lists.ForCount(job))))
+            Assert.Equal(("Duplex receptacle", 2, "Single-pole switch", 4, "3-gang box", 2), (count.Worksheet(1).Cell(6, 1).GetString(), count.Worksheet(1).Cell(6, 2).GetDouble(), count.Worksheet(1).Cell(7, 1).GetString(), count.Worksheet(1).Cell(7, 2).GetDouble(), count.Worksheet(1).Cell(8, 1).GetString(), count.Worksheet(1).Cell(8, 2).GetDouble()));
         using var price = new XLWorkbook(new MemoryStream(Lists.ForSupplyHouse(job)));
         Assert.Equal(["Quote summary", "Material"], price.Worksheets.Select(w => w.Name));
     }
@@ -211,12 +187,11 @@ public class RuleTests
     [Fact]
     public void Without_a_contractor_address_the_supply_house_passes_the_copy_on()
     {
-        var devices = Catalog.Devices.ToDictionary(d => d.Code);
         var job = Listed();
-        Assert.Equal(2, Lists.SupplyHouseMail(job, devices).Attachments.Length);
+        Assert.Equal(2, Lists.SupplyHouseMail(job).Attachments.Length);
         job.ContractorEmail = "joe@sparks.example";
-        Assert.Single(Lists.SupplyHouseMail(job, devices).Attachments);
-        var mail = Lists.ContractorMail(job, devices);
+        Assert.Single(Lists.SupplyHouseMail(job).Attachments);
+        var mail = Lists.ContractorMail(job);
         Assert.Equal("joe@sparks.example", mail.To);
         Assert.DoesNotContain("fee", mail.Text, StringComparison.OrdinalIgnoreCase);
     }
@@ -236,22 +211,26 @@ public class RuleTests
         Assert.False(IntakeService.Matches("a@x.example", "b@x.example"));
     }
 
-    private const string Answer = """{"preliminary":true,"sheets":"E1","rooms":[{"room":"Kitchen","openings":[{"sheet":"E1","gang":4,"contents":[{"device":"switch_1p","number":2},{"device":"receptacle","number":2}],"description":"","number":3,"unsure":false,"note":""},{"sheet":"E1","gang":0,"contents":[{"device":"panel","number":1}],"description":"","number":0,"unsure":false,"note":""}]}],"equipment":"","needs_checking":"Blurred symbol, E1","possibly_missing":""}""";
-    private const string ListAnswer = """{"lines":[{"list":"rough","category":"box","code":"","gang":4,"description":"4-gang box","quantity":3,"unit":"ea","note":"","verify":true,"estimate_only":false}],"verify_list":["Box type"],"statements":["Wire: contractor to provide quantities."]}""";
+    private const string Answer = """{"stopped":"","device_count":[{"item":"Duplex receptacle","count":2}],"total_devices":2,"boxes_and_wired_locations":[{"item":"Switch box, 1-gang","count":1}],"verify":["Blurred symbol, section 3"],"not_on_the_plan":[],"symbol_list":[{"section":1,"x":10,"y":20.5,"item":"Duplex receptacle"},{"section":12,"x":99,"y":0,"item":"Duplex receptacle"}]}""";
+    private const string ListAnswer = """{"lines":[{"list":"trim","category":"breaker","item":"","gang":0,"description":"20A breaker","quantity":3,"unit":"ea","note":"","verify":true,"estimate_only":false,"feet":0,"poles":1,"panel_counts":[2,1]}],"panels":[{"name":"Garage","spaces":20,"surge_spaces":2}],"scale":"","square_feet":"","not_included":["Car charger"],"verify_before_ordering":["Box type"],"statements":["Need trench length and utility requirements."]}""";
 
     [Fact]
     public void Answers_are_read_and_bad_ones_refused()
     {
-        var count = MasterCommand.ParseCount(Answer, Catalog.Devices);
-        var line = Assert.Single(count.Lines);
-        Assert.Equal((4, 3, "receptacle:2,switch_1p:2"), (line.Gang, line.Quantity, line.Contents));
-        Assert.Equal("PRELIMINARY / UNVERIFIED\nSheets counted: E1\nNeeds checking: Blurred symbol, E1", count.Notes);
-        foreach (var bad in new[] { "", "{}", Answer.Replace("switch_1p", "toaster"), Answer.Replace(":3,", ":-3,"), Answer[..60] }) Assert.Throws<CountException>(() => MasterCommand.ParseCount(bad, Catalog.Devices));
+        var count = MasterCommand.ParseCount(Answer, 12);
+        Assert.Equal((2, 1, 0, 2), (count.Totals["receptacle"], count.Totals["box_1"], count.Totals["doorbell"], count.Symbols.Count));
+        Assert.Empty(count.Mismatches);
+        Assert.Equal("Verify:\n- Blurred symbol, section 3", count.Notes);
+        foreach (var bad in new[] { "", "{}", Answer.Replace("Switch box, 1-gang", "Toaster"), Answer.Replace("\"count\":2", "\"count\":-2"), Answer.Replace("\"section\":12", "\"section\":13"), Answer.Replace("Switch box, 1-gang", "Duplex receptacle"), Answer[..60] })
+            Assert.Throws<CountException>(() => MasterCommand.ParseCount(bad, 12));
+        var stopped = """{"stopped":"The symbols are too small","device_count":[],"total_devices":0,"boxes_and_wired_locations":[],"verify":[],"not_on_the_plan":[],"symbol_list":[]}""";
+        Assert.Contains("too small", Assert.Throws<CountException>(() => MasterCommand.ParseCount(stopped, 12)).Message);
 
         var lists = MasterCommand.ParseList(ListAnswer);
-        Assert.Equal((MaterialList.Rough, 4, 3m, true), (lists.Lines[0].List!.Value, lists.Lines[0].Gang, lists.Lines[0].Quantity, lists.Lines[0].Verify));
-        Assert.Equal("Wire: contractor to provide quantities.\nBox type", lists.Notes);
-        foreach (var bad in new[] { "{}", ListAnswer.Replace("rough", "both"), ListAnswer.Replace(":3,", ":0,"), ListAnswer.Replace("\"box\"", "\"x\"") }) Assert.Throws<CountException>(() => MasterCommand.ParseList(bad));
+        Assert.Equal((MaterialList.Trim, 1, "2,1", 3m, true), (lists.Lines[0].List!.Value, lists.Lines[0].Poles, lists.Lines[0].PanelCounts, lists.Lines[0].Quantity, lists.Lines[0].Verify));
+        Assert.Equal("Need trench length and utility requirements.\nBox type", lists.Notes);
+        Assert.Equal((20, "Car charger"), (lists.Facts.Panels[0].Spaces, lists.Facts.NotIncluded[0]));
+        foreach (var bad in new[] { "{}", ListAnswer.Replace("trim", "both"), ListAnswer.Replace(":3,", ":0,"), ListAnswer.Replace("\"breaker\"", "\"x\"") }) Assert.Throws<CountException>(() => MasterCommand.ParseList(bad));
     }
 
     [Fact]

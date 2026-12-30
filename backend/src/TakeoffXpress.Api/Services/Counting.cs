@@ -8,51 +8,49 @@ using TakeoffXpress.Api.Data;
 
 namespace TakeoffXpress.Api.Services;
 
-public record PlanDocument(string Name, byte[] Content);
-public record CountResult(List<CountLine> Lines, string? Notes);
-
 /// <summary>One of the three separate programs. Each sees only the plans, never another program's count.</summary>
 public interface IPlanCounter
 {
     string Name { get; }
     string Model { get; }
     bool IsConfigured { get; }
-    Task<CountResult> CountAsync(IReadOnlyList<PlanDocument> plans, IReadOnlyList<Device> devices, CancellationToken ct);
-    /// <summary>Part 2: the rough and trim lists for an approved count. The plans are not sent again. problems is what was wrong with the last try.</summary>
-    Task<MaterialResult> BuildListAsync(Job job, IReadOnlyList<Device> devices, IReadOnlyList<string> problems, CancellationToken ct);
+    /// <summary>Part 1 of the master command.</summary>
+    Task<CountResult> CountAsync(Job job, PlanSet plans, CancellationToken ct);
+    /// <summary>Part 2: the two orders for an approved count. problems is what was wrong with the last try.</summary>
+    Task<MaterialResult> BuildListAsync(Job job, PlanSet plans, IReadOnlyList<string> problems, CancellationToken ct);
 }
 
 /// <summary>A count that failed for a reason worth telling the checker.</summary>
 public class CountException(string message) : Exception(message);
 
-/// <summary>One AI service. Both parts of the master command are one question with one answer in a fixed format.</summary>
-public abstract class AiCounter(string name, string model, string? key, int limitMb) : IPlanCounter
+/// <summary>One AI service. Both parts are the whole master command with its blanks filled in, the sheet and its sections, and one answer in a fixed format.</summary>
+public abstract class AiCounter(string name, string model, string? key) : IPlanCounter
 {
     public string Name => name;
     public string Model => model;
     protected string? Key => key;
     public bool IsConfigured => !string.IsNullOrWhiteSpace(key);
 
-    protected abstract Task<string> AskAsync(IReadOnlyList<PlanDocument> plans, string instructions, object schema, string question, CancellationToken ct);
+    protected abstract Task<string> AskAsync(IReadOnlyList<PlanImage> images, string instructions, object schema, string question, CancellationToken ct);
 
-    public async Task<CountResult> CountAsync(IReadOnlyList<PlanDocument> plans, IReadOnlyList<Device> devices, CancellationToken ct)
-    {
-        if (plans.Sum(p => (long)p.Content.Length) > limitMb * 1_000_000L) throw new CountException($"The plans are over {limitMb} MB together, the most {name} takes in one count.");
-        return MasterCommand.ParseCount(await AskAsync(plans, MasterCommand.CountInstructions(devices), MasterCommand.CountSchema(devices), "Count the devices and openings on these plans.", ct), devices);
-    }
+    public Task<CountResult> CountAsync(Job job, PlanSet plans, CancellationToken ct) => CountCheck.UntilItAddsUpAsync(async () =>
+        MasterCommand.ParseCount(await AskAsync(plans.Images, MasterCommand.Fill(job, approved: false), MasterCommand.CountSchema(), MasterCommand.CountQuestion, ct), plans.SectionCount), ct);
 
-    public async Task<MaterialResult> BuildListAsync(Job job, IReadOnlyList<Device> devices, IReadOnlyList<string> problems, CancellationToken ct) =>
-        MasterCommand.ParseList(await AskAsync([], MasterCommand.ListInstructions(job, devices, problems), MasterCommand.ListSchema(devices), "Make the rough and trim material lists for the approved count.", ct));
+    public async Task<MaterialResult> BuildListAsync(Job job, PlanSet plans, IReadOnlyList<string> problems, CancellationToken ct) =>
+        MasterCommand.ParseList(await AskAsync(plans.Images, MasterCommand.Fill(job, approved: true), MasterCommand.ListSchema(), MasterCommand.ListQuestion(problems), ct));
 }
 
-/// <remarks>The limit is 32 MB a request, and base64 adds a third.</remarks>
-public class ClaudeCounter(string? key, string? model) : AiCounter("Claude", model ?? "claude-opus-5-6", key, 23)
+public class ClaudeCounter(string? key, string? model) : AiCounter("Claude", model ?? "claude-opus-5-6", key)
 {
-    protected override async Task<string> AskAsync(IReadOnlyList<PlanDocument> plans, string instructions, object schema, string question, CancellationToken ct)
+    protected override async Task<string> AskAsync(IReadOnlyList<PlanImage> images, string instructions, object schema, string question, CancellationToken ct)
     {
         var client = new AnthropicClient { ApiKey = Key, Timeout = TimeSpan.FromMinutes(20) };
         var content = new List<ContentBlockParam>();
-        foreach (var p in plans) content.Add(new DocumentBlockParam { Title = p.Name, Source = new Base64PdfSource { Data = Convert.ToBase64String(p.Content) } });
+        foreach (var i in images)
+        {
+            content.Add(new TextBlockParam { Text = i.Label });
+            content.Add(new ImageBlockParam { Source = new Base64ImageSource { MediaType = MediaType.ImageJpeg, Data = Convert.ToBase64String(i.Jpeg) } });
+        }
         content.Add(new TextBlockParam { Text = question });
         // Streamed, because a long count would otherwise outlast idle connections.
         var response = await client.Messages.CreateStreaming(new MessageCreateParams
@@ -71,7 +69,7 @@ public class ClaudeCounter(string? key, string? model) : AiCounter("Claude", mod
 }
 
 /// <summary>The two services called over plain HTTP.</summary>
-public abstract class HttpCounter(HttpClient http, string name, string model, string? key) : AiCounter(name, model, key, 36)
+public abstract class HttpCounter(HttpClient http, string name, string model, string? key) : AiCounter(name, model, key)
 {
     /// <summary>TCP keep-alives: Azure drops connections that are silent for four minutes, and a count can think for longer.</summary>
     public static SocketsHttpHandler Handler() => new()
@@ -127,9 +125,10 @@ public abstract class HttpCounter(HttpClient http, string name, string model, st
 }
 
 public class OpenAiCounter(HttpClient http, string? key, string? model) : HttpCounter(http, "OpenAI", model ?? "gpt-6.3-astra", key)
-{    protected override async Task<string> AskAsync(IReadOnlyList<PlanDocument> plans, string instructions, object schema, string question, CancellationToken ct)
+{
+    protected override async Task<string> AskAsync(IReadOnlyList<PlanImage> images, string instructions, object schema, string question, CancellationToken ct)
     {
-        var content = plans.Select(object (p) => new { type = "input_file", filename = p.Name, file_data = "data:application/pdf;base64," + Convert.ToBase64String(p.Content), detail = "high" })
+        var content = images.SelectMany<PlanImage, object>(i => [new { type = "input_text", text = i.Label }, new { type = "input_image", image_url = "data:image/jpeg;base64," + Convert.ToBase64String(i.Jpeg), detail = "original" }])
             .Append(new { type = "input_text", text = question }).ToArray();
         using var doc = await PostAsync("https://api.openai.com/v1/responses", new
         {
@@ -150,9 +149,10 @@ public class OpenAiCounter(HttpClient http, string? key, string? model) : HttpCo
 }
 
 public class GeminiCounter(HttpClient http, string? key, string? model) : HttpCounter(http, "Gemini", model ?? "gemini-4-carbon", key)
-{    protected override async Task<string> AskAsync(IReadOnlyList<PlanDocument> plans, string instructions, object schema, string question, CancellationToken ct)
+{
+    protected override async Task<string> AskAsync(IReadOnlyList<PlanImage> images, string instructions, object schema, string question, CancellationToken ct)
     {
-        var input = plans.Select(object (p) => new { type = "document", data = Convert.ToBase64String(p.Content), mime_type = "application/pdf", resolution = "high" })
+        var input = images.SelectMany<PlanImage, object>(i => [new { type = "text", text = i.Label }, new { type = "image", data = Convert.ToBase64String(i.Jpeg), mime_type = "image/jpeg", resolution = "high" }])
             .Append(new { type = "text", text = question }).ToArray();
         using var doc = await PostAsync("https://generativelanguage.googleapis.com/v1beta/interactions", new
         {
@@ -179,39 +179,42 @@ public class DemoCounter(int number) : IPlanCounter
     public string Model => "made-up numbers";
     public bool IsConfigured => true;
 
-    public Task<CountResult> CountAsync(IReadOnlyList<PlanDocument> plans, IReadOnlyList<Device> devices, CancellationToken ct)
+    public Task<CountResult> CountAsync(Job job, PlanSet plans, CancellationToken ct) => Task.FromResult(MadeUp(number));
+
+    public static CountResult MadeUp(int number)
     {
-        static CountLine L(string room, int gang, int openings, string? unsure, params (string, int)[] contents)
-        {
-            var line = new CountLine { Room = room, Gang = gang, Quantity = openings, Unsure = unsure is not null, Note = unsure, Sheet = "E1" };
-            Opening.Fill(line, contents);
-            return line;
-        }
-        List<CountLine> lines =
-        [
-            L("Kitchen", 1, 2, null, ("receptacle", 1)), L("Kitchen", 1, number == 2 ? 3 : 4, null, ("receptacle_gfci", 1)), L("Kitchen", 0, 6, null, ("light_recessed", 1)), L("Kitchen", 4, 1, null, ("switch_1p", 2), ("receptacle", 2)),
-            L("Living Room", 1, 5 + number, null, ("receptacle", 1)), L("Living Room", 0, 1, null, ("fan_ceiling", 1)), L("Living Room", 4, 1, null, ("switch_1p", 4)),
-            L(number == 1 ? "BEDROOM #1" : "Bedroom 1", 1, 5, null, ("receptacle", 1)), L("Bedroom 1", 0, 1, null, ("smoke_co", 1)), L("Bedroom 1", number == 3 ? 1 : 2, 1, null, number == 3 ? [("switch_1p", 1)] : [("switch_1p", 1), ("dimmer", 1)]),
-            L("Bath", 1, 1, null, ("receptacle_gfci", 1)), L("Bath", 0, 1, null, ("fan_exhaust", 1)), L("Bath", 0, 1, number == 3 ? "low 1, high 2, symbol partly covered by a dimension" : null, ("light_wall", 1)),
-            L("Exterior", 1, 2, null, ("receptacle_wp", 1)), L("Exterior", 0, 3, null, ("light_exterior", 1)), L("Garage", 0, 1, null, ("panel", 1))
-        ];
-        return Task.FromResult(new CountResult(lines, "Demo: these numbers are made up. The plans were not read."));
+        var totals = Catalog.Items.ToDictionary(d => d.Code, _ => 0);
+        foreach (var (code, count) in new[]
+                 {
+                     ("receptacle", 10 + number), ("receptacle_gfci", 4), ("receptacle_wp", 2), ("switch_1p", 6), ("switch_3w", 2), ("light_led_dry", number == 2 ? 7 : 8), ("light_wall", 2), ("fan_ceiling", 1), ("fan_exhaust", 1),
+                     ("smoke_co", 2), ("box_1", 4), ("box_2", 2)
+                 }) totals[code] = count;
+        var symbols = Catalog.Counted.SelectMany(d => Enumerable.Repeat(d.Code, totals[d.Code])).Select((code, i) => new Symbol(i % SheetInfo.Sections + 1, 15 + i * 7 % 70, 20 + i * 11 % 60, code)).ToList();
+        return new CountResult(totals, symbols, "Demo: these numbers are made up. The plans were not read.", []);
     }
 
-    public Task<MaterialResult> BuildListAsync(Job job, IReadOnlyList<Device> devices, IReadOnlyList<string> problems, CancellationToken ct) => Task.FromResult(PlainLists(job, devices));
+    public Task<MaterialResult> BuildListAsync(Job job, PlanSet plans, IReadOnlyList<string> problems, CancellationToken ct) => Task.FromResult(PlainLists(job));
 
-    /// <summary>One box, one plate and the devices for each opening, with nothing looked up or estimated. For demos and tests.</summary>
-    public static MaterialResult PlainLists(Job job, IReadOnlyList<Device> devices)
+    /// <summary>One box, one plate and the devices of the approved count, with nothing looked up or estimated. For demos and tests.</summary>
+    public static MaterialResult PlainLists(Job job)
     {
-        var names = devices.ToDictionary(d => d.Code);
+        var n = ApprovedCount.All(job);
         var lines = new List<MaterialLine>();
-        void Add(MaterialList list, string category, string description, int quantity, string code = "", int gang = 0) =>
-            lines.Add(new MaterialLine { List = list, Sort = lines.Count, Category = category, Description = description, Calculated = quantity, DeviceCode = code, Gang = gang, Verify = category is "panel" or "fixture_box" });
-        foreach (var (gang, boxes) in ApprovedCount.Boxes(job)) Add(MaterialList.Rough, "box", $"{gang}-gang box", boxes, gang: gang);
-        foreach (var d in ApprovedCount.Devices(job))
-            if (d.Code == "panel") Add(MaterialList.Rough, "panel", "Panelboard", d.Total, d.Code);
-            else if (!(ListCheck.OwnerSuppliesFixtures(job) && (d.Code.StartsWith("light_") || d.Code == "fan_ceiling"))) Add(MaterialList.Trim, "device", Opening.Name(d.Code, d.Description, names), d.Total, d.Code);
-        foreach (var (gang, boxes) in ApprovedCount.Boxes(job)) Add(MaterialList.Trim, "plate", $"{gang}-gang plate", boxes, gang: gang);
-        return new MaterialResult(lines, "Demo: made without an AI program.\nWire: contractor to provide quantities.");
+        void Add(MaterialList list, string category, string description, int quantity, string code = "", int gang = 0)
+        {
+            if (quantity > 0) lines.Add(new MaterialLine { List = list, Sort = lines.Count, Category = category, Description = description, Calculated = quantity, DeviceCode = code, Gang = gang });
+        }
+        foreach (var (gang, boxes) in ListCheck.GangBoxes(n)) Add(MaterialList.Rough, "gang_box", $"{gang}-gang box", boxes, gang: gang);
+        Add(MaterialList.Rough, "weatherproof_box", "Weatherproof 1-gang box", n["receptacle_wp"]);
+        Add(MaterialList.Rough, "fan_box", "Fan-rated ceiling box", n["fan_ceiling"] + n["fan_wired_light"] + n["fan_wired"]);
+        Add(MaterialList.Rough, "wall_box", "Round wall box", n["light_wall"] + n["light_exterior"]);
+        Add(MaterialList.Rough, "floor_box", "Floor box", n["receptacle_floor"]);
+        Add(MaterialList.Rough, "popup_unit", "Counter pop-up unit", n["receptacle_popup"]);
+        Add(MaterialList.Rough, "ceiling_outlet_box", "Box for ceiling receptacle", n["receptacle_ceiling"]);
+        Add(MaterialList.Rough, "exhaust_fan", "Exhaust fan", n["fan_exhaust"], "fan_exhaust");
+        foreach (var d in Catalog.Counted.Where(d => d.Code is not ("fan_exhaust" or "receptacle_popup") && !(ListCheck.OwnerSuppliesFixtures(job) && (d.Code.StartsWith("light_") || d.Code == "fan_ceiling")))) Add(MaterialList.Trim, "device", d.Name, n[d.Code], d.Code);
+        foreach (var (gang, boxes) in ListCheck.GangBoxes(n)) Add(MaterialList.Trim, "plate", $"{gang}-gang plate", boxes, gang: gang);
+        Add(MaterialList.Trim, "cover", "In-use cover", n["receptacle_wp"]);
+        return new MaterialResult(lines, "Demo: made without an AI program.\nWire: contractor to provide quantities.", new ListFacts([], "", "", ["Service, breakers and wire"]));
     }
 }

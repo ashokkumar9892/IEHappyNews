@@ -53,6 +53,8 @@ is missing, it is off (`/api/takeoff/...` answers 404) and the other application
 If `takeoff_schema.sql` has changed, run it on the live database **before** deploying the API. It can be run again safely, it only adds,
 and the API that is still running keeps working. Then deploy the API, then push the website.
 
+Jobs counted room by room (the first version) are shown as whole-house totals. They have to be counted again before they can be approved.
+
 `Recipes` and `Materials` in the `takeoff` schema are from the first version and are no longer used.
 
 ## Settings on iehappynews-api
@@ -68,7 +70,7 @@ and the API that is still running keeps working. Then deploy the API, then push 
 | `Email__Host`, `__Port`, `__Username`, `__Password`, `__From` | any SMTP provider |
 | `Email__SaveToFolder`, `Email__Folder` | test mode: emails are saved as files, not sent |
 
-Plans are sent to Anthropic, OpenAI and Google to be counted, and the approved count and job details to one of them to make the lists. Claude Opus 5.6 needs 30-day data retention on the Anthropic
+Plans are sent to Anthropic, OpenAI and Google to be counted. The plans, the approved count and the job details then go to one of them to make the lists. Claude Opus 5.6 needs 30-day data retention on the Anthropic
 account. Tell the supply house and contractors this before the pilot.
 
 ## Backups

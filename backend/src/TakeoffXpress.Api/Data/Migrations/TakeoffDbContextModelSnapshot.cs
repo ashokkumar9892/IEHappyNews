@@ -180,6 +180,9 @@ namespace TakeoffXpress.Api.Data.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<string>("Symbols")
+                        .HasColumnType("nvarchar(max)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("JobId", "Counter")
@@ -215,198 +218,310 @@ namespace TakeoffXpress.Api.Data.Migrations
                         new
                         {
                             Code = "receptacle",
-                            Hint = "Standard 120 V receptacle, including split-wired. A quad is a 2-gang box with 2.",
+                            Hint = "",
                             Name = "Duplex receptacle",
                             Sort = 0
                         },
                         new
                         {
                             Code = "receptacle_gfci",
-                            Hint = "Marked GFI or GFCI, indoors.",
-                            Name = "GFCI receptacle",
+                            Hint = "",
+                            Name = "GFCI receptacle, indoor or garage",
                             Sort = 1
                         },
                         new
                         {
                             Code = "receptacle_wp",
-                            Hint = "Outdoor receptacle marked WP.",
-                            Name = "Weatherproof receptacle",
+                            Hint = "",
+                            Name = "Weatherproof GFCI receptacle",
                             Sort = 2
                         },
                         new
                         {
                             Code = "receptacle_240",
-                            Hint = "Range, dryer or other 240 V outlet.",
-                            Name = "240 V receptacle",
+                            Hint = "",
+                            Name = "240V receptacle",
                             Sort = 3
                         },
                         new
                         {
-                            Code = "receptacle_special",
-                            Hint = "Floor, USB, isolated-ground, clock or other special outlet. Say what it is in the note.",
-                            Name = "Special-purpose receptacle",
+                            Code = "receptacle_floor",
+                            Hint = "",
+                            Name = "Floor receptacle",
                             Sort = 4
                         },
                         new
                         {
-                            Code = "switch_1p",
-                            Hint = "Marked S.",
-                            Name = "Single-pole switch",
+                            Code = "receptacle_popup",
+                            Hint = "",
+                            Name = "Counter pop-up receptacle",
                             Sort = 5
                         },
                         new
                         {
-                            Code = "switch_3w",
-                            Hint = "Marked S3.",
-                            Name = "3-way switch",
+                            Code = "receptacle_ceiling",
+                            Hint = "",
+                            Name = "Ceiling receptacle",
                             Sort = 6
                         },
                         new
                         {
-                            Code = "switch_4w",
-                            Hint = "Marked S4.",
-                            Name = "4-way switch",
+                            Code = "switch_1p",
+                            Hint = "",
+                            Name = "Single-pole switch",
                             Sort = 7
                         },
                         new
                         {
-                            Code = "dimmer",
-                            Hint = "Marked SD or D at a switch.",
-                            Name = "Dimmer switch",
+                            Code = "switch_3w",
+                            Hint = "",
+                            Name = "3-way switch",
                             Sort = 8
                         },
                         new
                         {
-                            Code = "sensor",
-                            Hint = "Wall or ceiling occupancy or vacancy sensor.",
-                            Name = "Occupancy sensor",
+                            Code = "switch_4w",
+                            Hint = "",
+                            Name = "4-way switch",
                             Sort = 9
                         },
                         new
                         {
-                            Code = "light_ceiling",
-                            Hint = "Surface-mounted ceiling fixture.",
-                            Name = "Surface light",
+                            Code = "dimmer",
+                            Hint = "",
+                            Name = "Dimmer switch",
                             Sort = 10
                         },
                         new
                         {
-                            Code = "light_pendant",
-                            Hint = "Hanging fixture.",
-                            Name = "Pendant or chandelier",
+                            Code = "light_led_dry",
+                            Hint = "",
+                            Name = "Recessed or surface LED light, dry location",
                             Sort = 11
                         },
                         new
                         {
-                            Code = "light_recessed",
-                            Hint = "Recessed can or wafer light.",
-                            Name = "Recessed light",
+                            Code = "light_led_wet",
+                            Hint = "",
+                            Name = "Recessed or surface LED light, tub or shower",
                             Sort = 12
                         },
                         new
                         {
-                            Code = "light_wall",
-                            Hint = "Indoor sconce or vanity light.",
-                            Name = "Wall or vanity light",
+                            Code = "light_led_outdoor",
+                            Hint = "",
+                            Name = "Recessed or surface LED light, outdoor",
                             Sort = 13
                         },
                         new
                         {
-                            Code = "light_stair",
-                            Hint = "Step or stair light.",
-                            Name = "Stair light",
+                            Code = "light_ceiling",
+                            Hint = "",
+                            Name = "Ceiling light fixture",
                             Sort = 14
                         },
                         new
                         {
-                            Code = "light_exterior",
-                            Hint = "Outdoor wall or soffit light. A plain WP circle without receptacle bars is usually this.",
-                            Name = "Exterior light",
+                            Code = "light_wall",
+                            Hint = "",
+                            Name = "Vanity or indoor wall light",
                             Sort = 15
                         },
                         new
                         {
-                            Code = "light_linear",
-                            Hint = "Troffer, strip or fluorescent-style fixture.",
-                            Name = "Linear light",
+                            Code = "light_exterior",
+                            Hint = "",
+                            Name = "Exterior wall light",
                             Sort = 16
                         },
                         new
                         {
-                            Code = "fan_ceiling",
-                            Hint = "Paddle fan, with or without light.",
-                            Name = "Ceiling fan",
+                            Code = "light_flood",
+                            Hint = "",
+                            Name = "Flood light",
                             Sort = 17
                         },
                         new
                         {
-                            Code = "fan_exhaust",
-                            Hint = "Bath or utility exhaust fan.",
-                            Name = "Exhaust fan",
+                            Code = "fan_ceiling",
+                            Hint = "",
+                            Name = "Ceiling fan",
                             Sort = 18
                         },
                         new
                         {
-                            Code = "smoke_co",
-                            Hint = "Marked SD, CO or SD/CO on a ceiling.",
-                            Name = "Smoke or CO alarm",
+                            Code = "fan_exhaust",
+                            Hint = "",
+                            Name = "Exhaust fan",
                             Sort = 19
                         },
                         new
                         {
-                            Code = "data_jack",
-                            Hint = "Marked with a triangle, or D.",
-                            Name = "Data or phone outlet",
+                            Code = "smoke",
+                            Hint = "",
+                            Name = "Smoke alarm",
                             Sort = 20
                         },
                         new
                         {
-                            Code = "tv_jack",
-                            Hint = "Coax outlet, marked TV.",
-                            Name = "TV outlet",
+                            Code = "smoke_co",
+                            Hint = "",
+                            Name = "Smoke/CO alarm",
                             Sort = 21
                         },
                         new
                         {
-                            Code = "doorbell",
-                            Hint = "Button or chime.",
-                            Name = "Doorbell",
+                            Code = "tv_data",
+                            Hint = "",
+                            Name = "TV or data outlet",
                             Sort = 22
                         },
                         new
                         {
-                            Code = "thermostat",
-                            Hint = "Marked T in a circle or square.",
-                            Name = "Thermostat",
+                            Code = "doorbell",
+                            Hint = "",
+                            Name = "Doorbell",
                             Sort = 23
                         },
                         new
                         {
-                            Code = "equipment",
-                            Hint = "Dishwasher, disposal, furnace, water heater or other direct connection.",
-                            Name = "Hard-wired equipment",
+                            Code = "thermostat",
+                            Hint = "",
+                            Name = "Thermostat",
                             Sort = 24
                         },
                         new
                         {
-                            Code = "disconnect",
-                            Hint = "Outdoor or equipment disconnect.",
-                            Name = "Disconnect switch",
+                            Code = "box_1",
+                            Hint = "",
+                            Name = "Switch box, 1-gang",
                             Sort = 25
                         },
                         new
                         {
-                            Code = "panel",
-                            Hint = "Main or sub panel.",
-                            Name = "Panelboard",
+                            Code = "box_2",
+                            Hint = "",
+                            Name = "Switch box, 2-gang",
                             Sort = 26
                         },
                         new
                         {
-                            Code = "other",
-                            Hint = "Any electrical item not in this list. Describe it.",
-                            Name = "Other",
+                            Code = "box_3",
+                            Hint = "",
+                            Name = "Switch box, 3-gang",
                             Sort = 27
+                        },
+                        new
+                        {
+                            Code = "box_4",
+                            Hint = "",
+                            Name = "Switch box, 4-gang",
+                            Sort = 28
+                        },
+                        new
+                        {
+                            Code = "box_5",
+                            Hint = "",
+                            Name = "Switch box, 5-gang or larger",
+                            Sort = 29
+                        },
+                        new
+                        {
+                            Code = "fan_wired_light",
+                            Hint = "",
+                            Name = "Wired fan location with a light drawn",
+                            Sort = 30
+                        },
+                        new
+                        {
+                            Code = "fan_wired",
+                            Hint = "",
+                            Name = "Wired fan location with no light drawn",
+                            Sort = 31
+                        },
+                        new
+                        {
+                            Code = "receptacle_special",
+                            Hint = "",
+                            Name = "Special-purpose receptacle",
+                            Sort = 32
+                        },
+                        new
+                        {
+                            Code = "sensor",
+                            Hint = "",
+                            Name = "Occupancy sensor",
+                            Sort = 33
+                        },
+                        new
+                        {
+                            Code = "light_pendant",
+                            Hint = "",
+                            Name = "Pendant or chandelier",
+                            Sort = 34
+                        },
+                        new
+                        {
+                            Code = "light_recessed",
+                            Hint = "",
+                            Name = "Recessed light",
+                            Sort = 35
+                        },
+                        new
+                        {
+                            Code = "light_stair",
+                            Hint = "",
+                            Name = "Stair light",
+                            Sort = 36
+                        },
+                        new
+                        {
+                            Code = "light_linear",
+                            Hint = "",
+                            Name = "Linear light",
+                            Sort = 37
+                        },
+                        new
+                        {
+                            Code = "data_jack",
+                            Hint = "",
+                            Name = "Data or phone outlet",
+                            Sort = 38
+                        },
+                        new
+                        {
+                            Code = "tv_jack",
+                            Hint = "",
+                            Name = "TV outlet",
+                            Sort = 39
+                        },
+                        new
+                        {
+                            Code = "equipment",
+                            Hint = "",
+                            Name = "Hard-wired equipment",
+                            Sort = 40
+                        },
+                        new
+                        {
+                            Code = "disconnect",
+                            Hint = "",
+                            Name = "Disconnect switch",
+                            Sort = 41
+                        },
+                        new
+                        {
+                            Code = "panel",
+                            Hint = "",
+                            Name = "Panelboard",
+                            Sort = 42
+                        },
+                        new
+                        {
+                            Code = "other",
+                            Hint = "",
+                            Name = "Other",
+                            Sort = 43
                         });
                 });
 
@@ -418,6 +533,10 @@ namespace TakeoffXpress.Api.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("AcUnits")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
                     b.Property<DateTime?>("ApprovedAt")
                         .HasColumnType("datetime2");
 
@@ -425,6 +544,10 @@ namespace TakeoffXpress.Api.Data.Migrations
                         .HasColumnType("bit");
 
                     b.Property<string>("BoxType")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("CarCharger")
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
 
@@ -470,6 +593,10 @@ namespace TakeoffXpress.Api.Data.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
 
+                    b.Property<string>("ElectricOrGas")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
                     b.Property<string>("ExternalId")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
@@ -504,6 +631,9 @@ namespace TakeoffXpress.Api.Data.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<string>("ListFacts")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("ListModel")
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
@@ -516,6 +646,10 @@ namespace TakeoffXpress.Api.Data.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("nvarchar(4000)");
 
+                    b.Property<string>("MeterLocation")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
                     b.Property<DateTime?>("NextSendAt")
                         .HasColumnType("datetime2");
 
@@ -525,6 +659,14 @@ namespace TakeoffXpress.Api.Data.Migrations
 
                     b.Property<DateTime?>("OrderedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("PanelLocations")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("Panels")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
 
                     b.Property<string>("ProjectName")
                         .IsRequired()
@@ -555,6 +697,17 @@ namespace TakeoffXpress.Api.Data.Migrations
                         .HasMaxLength(254)
                         .HasColumnType("nvarchar(254)");
 
+                    b.Property<string>("ServiceSize")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("ServiceType")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("Sheets")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<int?>("SquareFootage")
                         .HasColumnType("int");
 
@@ -574,6 +727,10 @@ namespace TakeoffXpress.Api.Data.Migrations
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("UtilityDistance")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
 
                     b.Property<byte[]>("Version")
                         .IsConcurrencyToken()
@@ -664,6 +821,10 @@ namespace TakeoffXpress.Api.Data.Migrations
                     b.Property<bool>("EstimateOnly")
                         .HasColumnType("bit");
 
+                    b.Property<decimal?>("Feet")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("decimal(12,2)");
+
                     b.Property<int>("Gang")
                         .HasColumnType("int");
 
@@ -684,6 +845,14 @@ namespace TakeoffXpress.Api.Data.Migrations
                     b.Property<decimal?>("Override")
                         .HasPrecision(12, 2)
                         .HasColumnType("decimal(12,2)");
+
+                    b.Property<string>("PanelCounts")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<int>("Poles")
+                        .HasColumnType("int");
 
                     b.Property<int>("Sort")
                         .HasColumnType("int");

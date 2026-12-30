@@ -154,6 +154,4 @@ public class SetupController(TakeoffDbContext db, AccountSetup accounts, Current
     [HttpGet("setup"), Authorize(Policy = Policies.Admin)]
     public IActionResult Setup() => Ok(new { settings.InboundAddress, MailWebhook = settings.WebhookPassword is not null, Counters = counters.Select(c => new { c.Name, c.Model, c.IsConfigured }) });
 
-    [HttpGet("catalog")]
-    public async Task<IActionResult> GetCatalog(CancellationToken ct) => Ok(new { Devices = await db.Devices.AsNoTracking().OrderBy(d => d.Sort).ToListAsync(ct) });
 }

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using TakeoffXpress.Api.Data;
 
@@ -7,7 +8,7 @@ namespace TakeoffXpress.Api.Services;
 public class PipelineService(TakeoffDbContext db, IEnumerable<IPlanCounter> counters, PlanStore store, ITakeoffMailSender mail, TakeoffSettings settings, TimeProvider clock, ILogger<PipelineService> logger)
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
-    private static readonly TimeSpan CountLimit = TimeSpan.FromMinutes(25), Lease = TimeSpan.FromMinutes(45);
+    private static readonly TimeSpan CountLimit = TimeSpan.FromMinutes(40), Lease = TimeSpan.FromMinutes(60);
 
     /// <summary>Counts the oldest waiting job. Returns false when there is none.</summary>
     public async Task<bool> CountNextAsync(CancellationToken ct = default)
@@ -33,10 +34,12 @@ public class PipelineService(TakeoffDbContext db, IEnumerable<IPlanCounter> coun
 
     private async Task CountAsync(int id, CancellationToken ct)
     {
-        var files = await db.PlanFiles.AsNoTracking().Where(f => f.JobId == id).OrderBy(f => f.Id).ToListAsync(ct);
-        var devices = await db.Devices.AsNoTracking().OrderBy(d => d.Sort).ToListAsync(ct);
-        var plans = new List<PlanDocument>();
-        foreach (var f in files) plans.Add(new PlanDocument(f.Name, await store.ReadAsync(f.StoredName, ct)));
+        var job = await db.Jobs.Include(j => j.Lines).FirstAsync(j => j.Id == id, ct);
+        PlanSet? plans = null;
+        CountException? unreadable = null;
+        try { plans = await OpenAsync(id, ct); }
+        catch (CountException e) { unreadable = e; }
+        if (plans is not null) job.Sheets = JsonSerializer.Serialize(plans.Sheets);
 
         var runs = await db.CountRuns.Include(r => r.Lines).Where(r => r.JobId == id).ToListAsync(ct);
         var todo = new Dictionary<Task<CountResult>, CountRun>();
@@ -48,7 +51,8 @@ public class PipelineService(TakeoffDbContext db, IEnumerable<IPlanCounter> coun
             if (run is null) db.CountRuns.Add(run = new CountRun { JobId = id, Counter = counter.Name });
             else if (run.Status == RunStatus.Succeeded) continue;
             (run.Status, run.Model, run.Error) = (RunStatus.Pending, counter.Model, null);
-            todo.Add(counter.IsConfigured ? Task.Run(() => counter.CountAsync(plans, devices, limit.Token), ct) : Task.FromException<CountResult>(new CountException("Not set up yet: it has no API key.")), run);
+            todo.Add(!counter.IsConfigured ? Task.FromException<CountResult>(new CountException("Not set up yet: it has no API key."))
+                : plans is null ? Task.FromException<CountResult>(unreadable!) : Task.Run(() => counter.CountAsync(job, plans, limit.Token), ct), run);
         }
         // Each count is saved as soon as it arrives, so a restart never pays for it twice.
         await foreach (var done in Task.WhenEach(todo.Keys))
@@ -58,7 +62,9 @@ public class PipelineService(TakeoffDbContext db, IEnumerable<IPlanCounter> coun
             try
             {
                 var result = await done;
-                (run.Status, run.Notes, run.Lines) = (RunStatus.Succeeded, result.Notes, result.Lines);
+                (run.Status, run.Symbols, run.Lines) = (RunStatus.Succeeded, JsonSerializer.Serialize(result.Symbols), result.Totals.Select(t => new CountLine { DeviceCode = t.Key, Quantity = t.Value }).ToList());
+                var wrong = result.Mismatches.Count == 0 ? null : $"Its symbol list and its totals do not match, even after it counted again:\n{string.Join('\n', result.Mismatches.Select(m => "- " + m))}\n";
+                run.Notes = Text.Cut(wrong + result.Notes, 4000);
             }
             catch (Exception e) when (!ct.IsCancellationRequested)
             {
@@ -73,11 +79,19 @@ public class PipelineService(TakeoffDbContext db, IEnumerable<IPlanCounter> coun
             await db.SaveChangesAsync(ct);
         }
 
-        var job = await db.Jobs.Include(j => j.Runs).ThenInclude(r => r.Lines).Include(j => j.Lines).AsSplitQuery().FirstAsync(j => j.Id == id, ct);
-        Comparison.Apply(job, Comparison.Compare(job.Runs));
+        // The checker fills in every number. Nothing is suggested, because the programs can all miss the same thing.
+        foreach (var item in Catalog.Items.Where(i => job.Lines.All(l => l.DeviceCode != i.Code))) job.Lines.Add(new ReviewLine { DeviceCode = item.Code });
         (job.Status, job.LeaseUntil, job.CountedAt, job.UpdatedAt) = (JobStatus.Review, null, Now, Now);
-        job.Events.Add(new JobEvent { At = Now, Actor = "system", Text = $"Counted by {job.Runs.Count(r => r.Status == RunStatus.Succeeded)} of {Comparison.Programs} programs; {job.Lines.Count(JobService.NeedsAnswer)} lines flagged" });
+        runs = await db.CountRuns.Where(r => r.JobId == id).ToListAsync(ct);
+        job.Events.Add(new JobEvent { At = Now, Actor = "system", Text = Text.Cut($"Counted by {runs.Count(r => r.Status == RunStatus.Succeeded)} of {JobService.Programs} programs" + (plans is null ? "" : $", from {string.Join("; ", plans.Sheets.Select(s => s.Name))}"), 1000)! });
         await db.SaveChangesAsync(ct);
+    }
+
+    private async Task<PlanSet> OpenAsync(int id, CancellationToken ct)
+    {
+        var plans = new List<PlanDocument>();
+        foreach (var f in await db.PlanFiles.AsNoTracking().Where(f => f.JobId == id).OrderBy(f => f.Id).ToListAsync(ct)) plans.Add(new PlanDocument(f.Name, await store.ReadAsync(f.StoredName, ct)));
+        return PlanSet.Open(plans);
     }
 
     /// <summary>Has one program turn the oldest approved count into the rough and trim lists. Returns false when there is none.</summary>
@@ -90,25 +104,27 @@ public class PipelineService(TakeoffDbContext db, IEnumerable<IPlanCounter> coun
         if (await waiting.Where(j => j.Id == id).ExecuteUpdateAsync(s => s.SetProperty(j => j.LeaseUntil, until), ct) == 0) return true;
         db.ChangeTracker.Clear();
         var job = await db.Jobs.Include(j => j.Lines).Include(j => j.Materials).AsSplitQuery().FirstAsync(j => j.Id == id, ct);
-        var devices = await db.Devices.AsNoTracking().OrderBy(d => d.Sort).ToListAsync(ct);
         MaterialResult? best = null;
         var errors = new List<string>();
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(CountLimit);
         try
         {
+            PlanSet? plans = null;
+            try { plans = await OpenAsync(id, ct); }
+            catch (CountException e) { errors.Add(e.Message); }
             // One program makes the lists. The next is asked only if it fails.
-            foreach (var counter in counters.Where(c => c.IsConfigured))
+            foreach (var counter in counters.Where(c => c.IsConfigured && plans is not null))
             {
                 try
                 {
-                    best = await counter.BuildListAsync(job, devices, [], limit.Token);
+                    best = await counter.BuildListAsync(job, plans!, [], limit.Token);
                     job.ListModel = $"{counter.Name} ({counter.Model})";
-                    if (ListCheck.Problems(job, best.Lines) is { Count: > 0 } problems)
+                    if (ListCheck.Problems(job, best.Lines, best.Facts) is { Count: > 0 } problems)
                     {
                         // One more try, told exactly what does not add up. The better answer is kept, and people see what is left.
-                        var second = await counter.BuildListAsync(job, devices, problems, limit.Token);
-                        if (ListCheck.Problems(job, second.Lines).Count <= problems.Count) best = second;
+                        var second = await counter.BuildListAsync(job, plans!, problems, limit.Token);
+                        if (ListCheck.Problems(job, second.Lines, second.Facts).Count <= problems.Count) best = second;
                     }
                 }
                 catch (Exception e) when (!ct.IsCancellationRequested)
@@ -130,6 +146,7 @@ public class PipelineService(TakeoffDbContext db, IEnumerable<IPlanCounter> coun
             job.Materials.Clear();
             job.Materials.AddRange(best.Lines);
             job.ListNotes = best.Notes;
+            job.ListFacts = JsonSerializer.Serialize(best.Facts);
         }
         (job.Status, job.LeaseUntil, job.UpdatedAt) = (JobStatus.ListReview, null, Now);
         job.ListError = best is not null ? null : errors.Count > 0 ? Text.Cut(string.Join(" ", errors), 500) : "No program has an API key yet.";
@@ -146,9 +163,8 @@ public class PipelineService(TakeoffDbContext db, IEnumerable<IPlanCounter> coun
         var checkers = await db.Users.Where(u => u.Role == UserRole.Checker && u.IsActive).Select(u => u.Email!).ToListAsync(ct);
         foreach (var job in jobs)
         {
-            var flagged = job.Lines.Count(JobService.NeedsAnswer);
-            var text = $"{job.ProjectName} from {job.SupplyHouse?.Name ?? "an unknown sender"} is counted and waiting for you.\n\n{flagged} of {job.Lines.Count} lines need an answer. " +
-                       $"{job.Runs.Count(r => r.Status == RunStatus.Succeeded)} of {Comparison.Programs} programs counted it.\n\n{settings.PublicUrl}/jobs/{job.Id}\n";
+            var text = $"{job.ProjectName} from {job.SupplyHouse?.Name ?? "an unknown sender"} is counted and waiting for you.\n\nCheck the whole plan and fill in the approved numbers. " +
+                       $"{job.Runs.Count(r => r.Status == RunStatus.Succeeded)} of {JobService.Programs} programs counted it.\n\n{settings.PublicUrl}/jobs/{job.Id}\n";
             var html = $"<p style=\"font-family:Arial,sans-serif;white-space:pre-line\">{System.Net.WebUtility.HtmlEncode(text)}</p>";
             job.CheckersNotifiedAt = Now;
             await db.SaveChangesAsync(ct); // first, so a mail problem never sends the same notice over and over
@@ -168,19 +184,18 @@ public class PipelineService(TakeoffDbContext db, IEnumerable<IPlanCounter> coun
             if (await db.Jobs.Where(j => j.Id == id && j.Status == JobStatus.Approved && j.NextSendAt <= now).ExecuteUpdateAsync(s => s.SetProperty(j => j.NextSendAt, now.AddMinutes(5)), ct) == 0) continue;
             db.ChangeTracker.Clear();
             var job = await db.Jobs.Include(j => j.SupplyHouse).Include(j => j.Lines).Include(j => j.Materials).AsSplitQuery().FirstAsync(j => j.Id == id, ct);
-            var devices = await db.Devices.AsNoTracking().ToDictionaryAsync(d => d.Code, ct);
             try
             {
                 if (job.SupplierSentAt is null)
                 {
-                    await mail.SendAsync(Lists.SupplyHouseMail(job, devices), ct);
+                    await mail.SendAsync(Lists.SupplyHouseMail(job), ct);
                     job.SupplierSentAt = Now;
                     job.Events.Add(new JobEvent { At = Now, Actor = "system", Text = $"List to price sent to {job.SupplyHouse!.Email}" });
                     await db.SaveChangesAsync(ct);
                 }
                 if (job.ContractorEmail is not null && job.ContractorSentAt is null)
                 {
-                    await mail.SendAsync(Lists.ContractorMail(job, devices), ct);
+                    await mail.SendAsync(Lists.ContractorMail(job), ct);
                     job.ContractorSentAt = Now;
                     job.Events.Add(new JobEvent { At = Now, Actor = "system", Text = $"Quantities sent to {job.ContractorEmail}" });
                 }

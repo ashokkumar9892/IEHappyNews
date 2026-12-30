@@ -8,7 +8,7 @@ namespace TakeoffXpress.Api.Services;
 public static class Lists
 {
     public const string ExcelType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-    private const string Note = "Quantities are recommended estimates. Contractor to verify before ordering.";
+    private const string Note = "Quantities are recommended estimates. Contractor to verify before ordering. Service size, breaker types and wire sizes must be confirmed by a licensed electrician.";
 
     public static IOrderedEnumerable<MaterialLine> Ordered(IEnumerable<MaterialLine> lines) =>
         lines.OrderBy(m => m.List is null ? 2 : (int)m.List).ThenBy(m => m.Sort).ThenBy(m => m.MaterialId ?? int.MaxValue).ThenBy(m => m.Description, StringComparer.OrdinalIgnoreCase);
@@ -30,27 +30,25 @@ public static class Lists
         foreach (var (name, lines) in Orders(job))
         {
             var sheet = book.AddWorksheet(name);
-            var row = Heading(sheet, job, $"{name} material to price", "Line", "Category", "Description", "Quantity", "Unit", "Notes", "Catalog number", "Unit price", "Line total");
-            Widths(sheet, 7, 24, 52, 11, 8, 40, 18, 13, 14);
+            var row = Heading(sheet, job, $"{name} material to price", "Item", "Quantity", "Unit", "Catalog number", "Unit price", "Line total", "Notes");
+            Widths(sheet, 60, 11, 8, 18, 13, 14, 44);
             var first = row;
             foreach (var m in lines)
             {
-                sheet.Cell(row, 1).Value = row - first + 1;
-                sheet.Cell(row, 2).Value = MasterCommand.Categories.GetValueOrDefault(m.Category, "");
-                sheet.Cell(row, 3).Value = m.Description;
-                sheet.Cell(row, 4).Value = m.Quantity;
-                sheet.Cell(row, 5).Value = m.Unit;
-                sheet.Cell(row, 6).Value = Notes(m);
-                sheet.Cell(row, 9).FormulaA1 = $"IF(H{row}=\"\",\"\",D{row}*H{row})";
+                sheet.Cell(row, 1).Value = m.Description;
+                sheet.Cell(row, 2).Value = m.Quantity;
+                sheet.Cell(row, 3).Value = m.Unit;
+                sheet.Cell(row, 6).FormulaA1 = $"IF(E{row}=\"\",\"\",B{row}*E{row})";
+                sheet.Cell(row, 7).Value = Notes(m);
                 row++;
             }
-            sheet.Range(first, 3, row - 1, 6).Style.Alignment.SetWrapText().Alignment.SetVertical(XLAlignmentVerticalValues.Top);
-            sheet.Cell(row, 8).Value = $"{name} subtotal";
-            sheet.Cell(row, 9).FormulaA1 = $"SUM(I{first}:I{row - 1})";
+            sheet.Range(first, 1, row - 1, 7).Style.Alignment.SetWrapText().Alignment.SetVertical(XLAlignmentVerticalValues.Top);
+            sheet.Cell(row, 5).Value = $"{name} subtotal";
+            sheet.Cell(row, 6).FormulaA1 = $"SUM(F{first}:F{row - 1})";
             sheet.Row(row).Style.Font.Bold = true;
-            sheet.Range(first, 8, row, 9).Style.NumberFormat.Format = "$#,##0.00";
-            sheet.Range(first, 7, row - 1, 8).Style.Fill.BackgroundColor = XLColor.LightYellow;
-            totals.Add((name, $"{name}!I{row}"));
+            sheet.Range(first, 5, row, 6).Style.NumberFormat.Format = "$#,##0.00";
+            sheet.Range(first, 4, row - 1, 5).Style.Fill.BackgroundColor = XLColor.LightYellow;
+            totals.Add((name, $"{name}!F{row}"));
         }
 
         var line = Heading(summary, job, "Quote summary", "Order", "Subtotal");
@@ -66,10 +64,11 @@ public static class Lists
         summary.Row(line).Style.Font.Bold = true;
         summary.Range(top, 2, line, 2).Style.NumberFormat.Format = "$#,##0.00";
         Facts(summary, line + 2, job);
+        Tables(book, job);
         return Save(book);
     }
 
-    public static byte[] ForContractor(Job job, IReadOnlyDictionary<string, Device> devices)
+    public static byte[] ForContractor(Job job)
     {
         using var book = new XLWorkbook();
         foreach (var (name, lines) in Orders(job))
@@ -89,44 +88,83 @@ public static class Lists
         var facts = book.AddWorksheet("Check before ordering");
         Widths(facts, 60, 26);
         Facts(facts, Heading(facts, job, "Check before ordering"), job);
-        CountSheets(book, job, devices);
+        Tables(book, job);
+        CountSheets(book, job);
         return Save(book);
+    }
+
+    /// <summary>The breakers of each panel and the wire estimate, from the lines of the two orders, so they always say the same.</summary>
+    private static void Tables(XLWorkbook book, Job job)
+    {
+        var facts = ListCheck.Facts(job);
+        var breakers = Included(job).Where(m => m.Category == "breaker").ToList();
+        if (facts?.Panels.Count > 0)
+        {
+            var sheet = book.AddWorksheet("Breakers by panel");
+            var row = Heading(sheet, job, "Breakers by panel", ["Breaker", .. facts.Panels.Select(p => p.Name), "Total"]);
+            Widths(sheet, [60, .. facts.Panels.Select(_ => 22d), 11]);
+            foreach (var b in breakers) Row(b.Description + (b.Verify ? " (VERIFY)" : ""), ListCheck.PanelCounts(b), b.Quantity);
+            var used = facts.Panels.Select((p, i) => ListCheck.SpacesUsed(breakers, p, i)).ToList();
+            Row("Breakers", facts.Panels.Select((_, i) => breakers.Sum(b => ListCheck.PanelCounts(b).ElementAtOrDefault(i))).ToList(), breakers.Sum(b => b.Quantity), true);
+            Row("Spaces used, with surge protection", used, used.Sum(), true);
+            Row("Spaces available", facts.Panels.Select((p, i) => p.Spaces - used[i]).ToList(), facts.Panels.Sum(p => p.Spaces) - used.Sum(), true);
+
+            void Row(string name, List<int> each, decimal total, bool bold = false)
+            {
+                sheet.Cell(row, 1).Value = name;
+                sheet.Cell(row, 1).Style.Alignment.SetWrapText();
+                for (var i = 0; i < each.Count && i < facts.Panels.Count; i++) sheet.Cell(row, i + 2).Value = each[i];
+                sheet.Cell(row, facts.Panels.Count + 2).Value = total;
+                sheet.Row(row++).Style.Font.Bold = bold;
+            }
+        }
+        var wires = Included(job).Where(m => m.Category == "wire").ToList();
+        if (wires.Count > 0)
+        {
+            var sheet = book.AddWorksheet("Wire estimate");
+            var row = Heading(sheet, job, "Wire estimate", "Wire type", "Estimated feet", "Order quantity");
+            Widths(sheet, 60, 16, 18);
+            foreach (var w in wires)
+            {
+                sheet.Cell(row, 1).Value = w.Description + (w.Verify ? " (VERIFY)" : "");
+                sheet.Cell(row, 1).Style.Alignment.SetWrapText();
+                if (w.Feet is { } feet) sheet.Cell(row, 2).Value = feet;
+                sheet.Cell(row++, 3).Value = $"{w.Quantity:0.##} {w.Unit}";
+            }
+            row++;
+            foreach (var note in new[] { "Estimate only. 15% is included.", facts?.Scale is { Length: > 0 } s ? $"Scale: {s}" : null, facts?.SquareFeet is { Length: > 0 } f ? $"Approximate square footage: {f}" : null }.OfType<string>())
+            {
+                sheet.Cell(row, 1).Value = note;
+                sheet.Cell(row++, 1).Style.Alignment.SetWrapText();
+            }
+        }
     }
 
     /// <summary>The count on its own, as it is now.</summary>
-    public static byte[] ForCount(Job job, IReadOnlyDictionary<string, Device> devices)
+    public static byte[] ForCount(Job job)
     {
         using var book = new XLWorkbook();
-        CountSheets(book, job, devices);
+        CountSheets(book, job);
         return Save(book);
     }
 
-    private static void CountSheets(XLWorkbook book, Job job, IReadOnlyDictionary<string, Device> devices)
+    private static void CountSheets(XLWorkbook book, Job job)
     {
         var totals = book.AddWorksheet("Device count");
-        var row = Heading(totals, job, "Device count", "Device or fixture", "Total");
-        Widths(totals, 52, 14);
-        var all = ApprovedCount.Devices(job);
-        foreach (var d in all) Pair(Opening.Name(d.Code, d.Description, devices), d.Total);
-        Pair("Total devices", all.Sum(d => d.Total), true);
-        row++;
-        Pair("Box size", null, true);
-        var boxes = ApprovedCount.Boxes(job);
-        foreach (var (gang, number) in boxes) Pair($"{gang}-gang box", number);
-        Pair("Total gang boxes", boxes.Values.Sum(), true);
-        Pair("Total openings", ApprovedCount.Setups(job).Sum(s => s.Openings), true);
-
-        var rooms = book.AddWorksheet("Count by room");
-        row = Heading(rooms, job, "Count by room", "Room", "Sheet", "Gang size", "What is in it", "Openings");
-        Widths(rooms, 36, 10, 11, 60, 11);
-        foreach (var l in job.Lines.Where(l => l.Quantity > 0).OrderBy(l => l.Room, StringComparer.OrdinalIgnoreCase).ThenByDescending(l => l.Gang).ThenBy(l => devices[l.DeviceCode].Sort))
+        var row = Heading(totals, job, "Device count, whole house", "Item", "Count");
+        Widths(totals, 60, 14);
+        if (ApprovedCount.IsEarlier(job))
         {
-            rooms.Cell(row, 1).Value = l.Room;
-            rooms.Cell(row, 2).Value = l.Sheet ?? "";
-            if (l.Gang > 0) rooms.Cell(row, 3).Value = l.Gang;
-            rooms.Cell(row, 4).Value = Opening.Contents(l, devices);
-            rooms.Cell(row++, 5).Value = l.Quantity!.Value;
+            foreach (var (name, total, _) in ApprovedCount.Earlier(job.Lines, l => ((ReviewLine)l).Quantity ?? 0).Where(i => i.Total > 0)) Pair(name, total);
+            return;
         }
+        int? Number(Device d) => job.Lines.FirstOrDefault(l => l.DeviceCode == d.Code)?.Quantity;
+        foreach (var d in Catalog.Counted) Pair(d.Name, Number(d));
+        // A partial total would look like the real one.
+        Pair("Total devices", Catalog.Counted.All(d => Number(d) is not null) ? Catalog.Counted.Sum(d => Number(d)) : null, true);
+        row++;
+        Pair("Boxes and wired locations", null, true);
+        foreach (var d in Catalog.Boxes) Pair(d.Name, Number(d));
 
         void Pair(string name, int? number, bool bold = false)
         {
@@ -145,6 +183,16 @@ public static class Lists
             sheet.Cell(row, 2).Value = value ?? "To be confirmed";
             sheet.Cell(row++, 2).Style.Alignment.SetWrapText();
         }
+        if (ListCheck.Facts(job)?.NotIncluded is { Count: > 0 } left)
+        {
+            sheet.Cell(++row, 1).Value = "Not included";
+            sheet.Cell(row++, 1).Style.Font.SetBold();
+            foreach (var item in left)
+            {
+                sheet.Cell(row, 1).Value = item;
+                sheet.Cell(row++, 1).Style.Alignment.SetWrapText();
+            }
+        }
         if (job.ListNotes is null) return;
         sheet.Cell(++row, 1).Value = "Confirm before ordering";
         sheet.Cell(row++, 1).Style.Font.SetBold();
@@ -161,19 +209,19 @@ public static class Lists
         $"{job.Reference}{(job.Revision > 1 ? $"-rev{job.Revision}" : "")}-{(supplyHouse ? "to-price" : "materials")}.xlsx";
 
     /// <summary>For the supply house. The contractor's list goes with it when we have no address for the contractor.</summary>
-    public static Mail SupplyHouseMail(Job job, IReadOnlyDictionary<string, Device> devices)
+    public static Mail SupplyHouseMail(Job job)
     {
         var passOn = job.ContractorEmail is null;
         List<MailAttachment> files = [new(FileName(job, true), ExcelType, ForSupplyHouse(job))];
-        if (passOn) files.Add(new(FileName(job, false), ExcelType, ForContractor(job, devices)));
+        if (passOn) files.Add(new(FileName(job, false), ExcelType, ForContractor(job)));
         var intro = $"The checked rough and trim material lists for {job.ProjectName}{(job.ContractorName is null ? "" : $" ({job.ContractorName})")} are attached, ready to price as two orders on one quote." +
                     (passOn ? " The second file is the contractor's copy, with quantities only: please pass it on with your quote." : " We sent the contractor a copy with quantities only.");
         return Compose(job, job.SupplyHouse!.Email, "Material lists to price", intro, files);
     }
 
-    public static Mail ContractorMail(Job job, IReadOnlyDictionary<string, Device> devices) =>
+    public static Mail ContractorMail(Job job) =>
         Compose(job, job.ContractorEmail!, "Your material lists", $"Here are the rough and trim material lists for {job.ProjectName}, counted from your plans and checked by an estimator. {job.SupplyHouse!.Name} will quote both orders together.",
-            [new(FileName(job, false), ExcelType, ForContractor(job, devices))]);
+            [new(FileName(job, false), ExcelType, ForContractor(job))]);
 
     private static Mail Compose(Job job, string to, string title, string intro, List<MailAttachment> files)
     {

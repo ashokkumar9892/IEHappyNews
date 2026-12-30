@@ -97,7 +97,7 @@ public static class TakeoffXpressModule
         var claude = Get("Anthropic:ApiKey") ?? (root["BidAggregator:Anthropic:ApiKey"] is { Length: > 0 } shared ? shared : null);
         if (env.IsDevelopment() && config.GetValue("Counters:Demo", false) && claude is null && Get("OpenAI:ApiKey") is null && Get("Gemini:ApiKey") is null)
         {
-            for (var i = 1; i <= Comparison.Programs; i++) services.AddSingleton<IPlanCounter>(new DemoCounter(i));
+            for (var i = 1; i <= JobService.Programs; i++) services.AddSingleton<IPlanCounter>(new DemoCounter(i));
             return;
         }
         var http = new HttpClient(HttpCounter.Handler()) { Timeout = TimeSpan.FromMinutes(20) };

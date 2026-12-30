@@ -3,11 +3,13 @@ using TakeoffXpress.Api.Data;
 
 namespace TakeoffXpress.Api.Services;
 
-public record JobDetails(string? JobAddress, DateOnly? QuoteDate, DateOnly? RoughDate, DateOnly? TrimDate, string? DeviceStyle, string? BoxType, string? WiringMethod, string? RecessedType, int? SquareFootage, string? FixturesBy);
+public record JobDetails(string? JobAddress, DateOnly? QuoteDate, DateOnly? RoughDate, DateOnly? TrimDate, string? DeviceStyle, string? BoxType, string? WiringMethod, string? FixturesBy,
+    string? ServiceSize, string? ServiceType, string? MeterLocation, string? Panels, string? PanelLocations, string? UtilityDistance, string? ElectricOrGas, string? AcUnits, string? CarCharger);
 
 /// <summary>Everything people do to a job. Each change also updates the job row, so two people changing one job at once cannot overwrite each other.</summary>
 public class JobService(TakeoffDbContext db, TimeProvider clock)
 {
+    public const int Programs = 3;
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
     public async Task<Job> LoadAsync(int id, CancellationToken ct) =>
@@ -37,10 +39,10 @@ public class JobService(TakeoffDbContext db, TimeProvider clock)
         if (contractorEmail != job.ContractorEmail) Log(job, actor, contractorEmail is null ? "Removed the contractor's email" : $"Set the contractor's email to {contractorEmail}");
         (job.SupplyHouseId, job.ProjectName, job.ContractorName, job.ContractorEmail) =
             (supplyHouseId, Text.Cut(projectName, 200) ?? throw new AppException("Enter a project name."), Text.Cut(contractorName, 150), contractorEmail);
-        if (d.SquareFootage is < 1 or > 10_000_000) throw new AppException("Enter the square footage as a whole number, or leave it empty.");
-        (job.JobAddress, job.QuoteDate, job.RoughDate, job.TrimDate, job.SquareFootage) = (Text.Cut(d.JobAddress, 300), d.QuoteDate, d.RoughDate, d.TrimDate, d.SquareFootage);
-        (job.DeviceStyle, job.BoxType, job.WiringMethod, job.RecessedType, job.FixturesBy) =
-            (Text.Cut(d.DeviceStyle, 150), Text.Cut(d.BoxType, 150), Text.Cut(d.WiringMethod, 150), Text.Cut(d.RecessedType, 150), Text.Cut(d.FixturesBy, 150));
+        (job.JobAddress, job.QuoteDate, job.RoughDate, job.TrimDate) = (Text.Cut(d.JobAddress, 300), d.QuoteDate, d.RoughDate, d.TrimDate);
+        (job.DeviceStyle, job.BoxType, job.WiringMethod, job.FixturesBy) = (Text.Cut(d.DeviceStyle, 150), Text.Cut(d.BoxType, 150), Text.Cut(d.WiringMethod, 150), Text.Cut(d.FixturesBy, 150));
+        (job.ServiceSize, job.ServiceType, job.MeterLocation, job.Panels, job.PanelLocations) = (Text.Cut(d.ServiceSize, 150), Text.Cut(d.ServiceType, 150), Text.Cut(d.MeterLocation, 150), Text.Cut(d.Panels, 150), Text.Cut(d.PanelLocations, 150));
+        (job.UtilityDistance, job.ElectricOrGas, job.AcUnits, job.CarCharger) = (Text.Cut(d.UtilityDistance, 150), Text.Cut(d.ElectricOrGas, 150), Text.Cut(d.AcUnits, 150), Text.Cut(d.CarCharger, 150));
         job.UpdatedAt = Now;
         await db.SaveChangesAsync(ct);
     }
@@ -75,72 +77,54 @@ public class JobService(TakeoffDbContext db, TimeProvider clock)
         await db.SaveChangesAsync(ct);
     }
 
-    public async Task SetLineAsync(int id, int lineId, int quantity, string actor, CancellationToken ct)
+    /// <summary>Counts from the start with all the programs. The approved numbers and the lists are thrown away.</summary>
+    public async Task RecountAsync(int id, string actor, CancellationToken ct)
     {
-        CheckQuantity(quantity);
-        var job = await ForReviewAsync(id, ct);
-        var line = job.Lines.FirstOrDefault(l => l.Id == lineId) ?? throw new AppException("That line is no longer there. Reload the page.", 404);
-        if (line.Quantity != quantity) Log(job, actor, $"{line.Room}, {await LabelAsync(line, ct)}: {line.Quantity?.ToString() ?? "no number"} changed to {quantity}");
-        (line.Quantity, line.Confirmed, job.UpdatedAt) = (quantity, true, Now);
+        var job = await LoadAsync(id, ct);
+        if (job.Status is not (JobStatus.Review or JobStatus.ListReview)) throw new AppException("This job is not open for changes.", 409);
+        db.CountRuns.RemoveRange(job.Runs);
+        job.Lines.Clear();
+        job.Materials.Clear();
+        (job.Status, job.CheckersNotifiedAt, job.CountApprovedAt, job.ListNotes, job.ListModel, job.ListError, job.ListFacts) = (JobStatus.Queued, null, null, null, null, null, null);
+        Log(job, actor, "Asked for a new count");
         await db.SaveChangesAsync(ct);
     }
 
-    public async Task AddLineAsync(int id, string room, int gang, IReadOnlyList<(string Code, int Number)> contents, string? description, int openings, string actor, CancellationToken ct)
+    /// <summary>The checker's own numbers, for the whole house. An empty one is taken back.</summary>
+    public async Task SetCountAsync(int id, IReadOnlyDictionary<string, int?> numbers, string actor, CancellationToken ct)
     {
-        CheckQuantity(openings);
-        if (gang is < 0 or > 12) throw new AppException("Choose the box size.");
-        if (contents.Count is 0 or > 12 || contents.Any(c => c.Number is < 1 or > 100 || Catalog.Devices.All(d => d.Code != c.Code))) throw new AppException("Choose what is in the opening.");
-        if (gang > 0 && contents.Sum(c => c.Number) > gang) throw new AppException($"{contents.Sum(c => c.Number)} devices do not fit a {gang}-gang box.");
         var job = await ForReviewAsync(id, ct);
-        var line = new ReviewLine
+        NotEarlier(job);
+        var changes = new List<string>();
+        foreach (var (code, number) in numbers)
         {
-            Room = Text.Cut(room, 120) ?? throw new AppException("Enter the room."), Gang = gang, Quantity = openings, Confirmed = true, AddedByChecker = true,
-            Description = contents.Any(c => c.Code == Catalog.Other) ? Text.Cut(description, 200) ?? throw new AppException("Describe the item.") : ""
-        };
-        Opening.Fill(line, contents);
-        if (job.Lines.Any(l => LineKey.Of(l) == LineKey.Of(line))) throw new AppException("That room already has this. Change its number instead.");
-        line.Room = job.Lines.FirstOrDefault(l => Comparison.RoomKey(l.Room) == Comparison.RoomKey(line.Room))?.Room ?? line.Room;
-        job.Lines.Add(line);
-        Log(job, actor, $"Added {line.Room}, {await LabelAsync(line, ct)}: {openings}");
-        await db.SaveChangesAsync(ct);
-    }
-
-    /// <summary>For when the programs called one room by two names: the counts are lined up under one name and compared again.</summary>
-    public async Task RenameRoomAsync(int id, string from, string to, string actor, CancellationToken ct)
-    {
-        var name = Text.Cut(to, 120) ?? throw new AppException("Enter the room's name.");
-        var job = await ForReviewAsync(id, ct);
-        var key = Comparison.RoomKey(from);
-        var target = Comparison.RoomKey(name);
-        if (target.Length == 0) throw new AppException("Enter the room's name.");
-        bool Is(string room) => Comparison.RoomKey(room) is var k && (k == key || k == target);
-        if (job.Lines.All(l => Comparison.RoomKey(l.Room) != key)) throw new AppException("That room is no longer there. Reload the page.", 404);
-        // Lines checked under both names hold two answers for one thing: add them up, and ask again.
-        var combined = new List<(ReviewLine Line, List<int> Parts)>();
-        foreach (var same in job.Lines.Where(l => Is(l.Room) && l.Confirmed).GroupBy(l => LineKey.Of(l) with { Room = "" }).Where(g => g.Count() > 1).ToList())
-        {
-            combined.Add((same.First(), same.Select(l => l.Quantity ?? 0).ToList()));
-            foreach (var extra in same.Skip(1)) job.Lines.Remove(extra);
+            if (number is { } n) CheckQuantity(n);
+            var line = job.Lines.FirstOrDefault(l => l.DeviceCode == code) ?? throw new AppException("That item is not in the count. Reload the page.", 404);
+            if (line.Quantity != number) changes.Add($"{Catalog.Of(code).Name} {line.Quantity?.ToString() ?? "empty"} to {number?.ToString() ?? "empty"}");
+            (line.Quantity, line.Confirmed) = (number, number is not null);
         }
-        foreach (var l in job.Runs.SelectMany(r => r.Lines).Where(l => Is(l.Room))) l.Room = name;
-        foreach (var l in job.Lines.Where(l => Is(l.Room))) l.Room = name;
-        Comparison.Apply(job, Comparison.Compare(job.Runs));
-        foreach (var (line, parts) in combined)
-            (line.Quantity, line.Confirmed, line.Flag) = (parts.Sum(), false, $"Two checked lines were combined: {string.Join(" + ", parts)}. Confirm the total");
-        Log(job, actor, $"Room \"{from}\" is now \"{name}\"");
+        if (changes.Count == 0) return;
+        Log(job, actor, $"Approved numbers: {string.Join("; ", changes)}");
         await db.SaveChangesAsync(ct);
+    }
+
+    private static void NotEarlier(Job job)
+    {
+        if (ApprovedCount.IsEarlier(job)) throw new AppException("This job was counted room by room, the earlier way. Count it again first.", 409);
     }
 
     /// <summary>The checker says the count is right. Only then are the lists made.</summary>
-    public async Task ApproveCountAsync(int id, TakeoffUser checker, bool acceptMissingCounts, CancellationToken ct)
+    public async Task ApproveCountAsync(int id, TakeoffUser checker, bool acceptMissingCounts, bool acceptProblems, CancellationToken ct)
     {
         var job = await ForReviewAsync(id, ct);
         MustBeChecker(checker);
-        var open = job.Lines.Count(NeedsAnswer);
-        if (open > 0) throw new AppException(open == 1 ? "1 flagged line still needs an answer." : $"{open} flagged lines still need an answer.");
+        NotEarlier(job);
+        var open = Catalog.Items.Count(i => job.Lines.All(l => l.DeviceCode != i.Code || l.Quantity is null));
+        if (open > 0) throw new AppException(open == 1 ? "1 approved number is still empty." : $"{open} approved numbers are still empty.");
         if (!job.Lines.Any(l => l.Quantity > 0)) throw new AppException("The count is empty.");
-        var missing = job.Runs.Count(r => r.Status == RunStatus.Succeeded) < Comparison.Programs;
+        var missing = job.Runs.Count(r => r.Status == RunStatus.Succeeded) < Programs;
         if (missing && !acceptMissingCounts) throw new AppException("Fewer than three programs counted this job. Try the failed ones again, or tick the box to approve anyway.");
+        if (!acceptProblems && CountCheck.Problems(ApprovedCount.All(job)) is { Count: > 0 } problems) throw new AppException($"{string.Join(". ", problems)}. Correct the numbers, or tick the box to approve anyway.");
         (job.Status, job.CountApprovedAt, job.ApprovedWithMissingCounts, job.LeaseUntil, job.ListError) = (JobStatus.Listing, Now, missing, null, null);
         Log(job, checker.Email!, missing ? "Approved the count, knowing that not all programs had counted" : "Approved the count");
         await db.SaveChangesAsync(ct);
@@ -159,6 +143,7 @@ public class JobService(TakeoffDbContext db, TimeProvider clock)
     public async Task RebuildListsAsync(int id, string actor, CancellationToken ct)
     {
         var job = await ForReviewAsync(id, ct, JobStatus.ListReview);
+        NotEarlier(job);
         (job.Status, job.LeaseUntil, job.ListError) = (JobStatus.Listing, null, null);
         Log(job, actor, "Asked for new lists");
         await db.SaveChangesAsync(ct);
@@ -192,9 +177,10 @@ public class JobService(TakeoffDbContext db, TimeProvider clock)
     {
         var job = await ForReviewAsync(id, ct, JobStatus.ListReview);
         MustBeChecker(checker);
+        NotEarlier(job);
         if (job.SupplyHouse is null) throw new AppException("Choose the supply house first.");
         if (!job.Materials.Any(m => m.Quantity > 0)) throw new AppException("The material lists are empty.");
-        var differs = ListCheck.Problems(job, job.Materials).Count > 0;
+        var differs = ListCheck.Problems(job, job.Materials, ListCheck.Facts(job)).Count > 0;
         if (differs && !acceptDifferences) throw new AppException("The lists do not match the approved count. Correct them, or tick the box to approve anyway.");
         (job.Status, job.Checker, job.ApprovedAt, job.NextSendAt, job.SendError) = (JobStatus.Approved, checker, Now, Now, null);
         job.Revision++;
@@ -206,8 +192,6 @@ public class JobService(TakeoffDbContext db, TimeProvider clock)
     {
         if (user is not { Role: UserRole.Checker, IsActive: true }) throw new AppException("Only a checker can approve a job.", 403);
     }
-
-    public static bool NeedsAnswer(ReviewLine l) => !l.Confirmed && (l.Flag is not null || l.Quantity is null);
 
     /// <summary>To correct a list after approval. It needs a new approval and goes out again marked as revised.</summary>
     public async Task ReopenAsync(int id, string actor, CancellationToken ct)
@@ -244,8 +228,6 @@ public class JobService(TakeoffDbContext db, TimeProvider clock)
         Log(job, actor, (done ? "" : "Undone: ") + (checker ? $"checker paid ${job.CheckerFee:N2}" : $"fee of ${job.Fee:N2} received"));
         await db.SaveChangesAsync(ct);
     }
-
-    private async Task<string> LabelAsync(ReviewLine l, CancellationToken ct) => Opening.Label(l, await db.Devices.AsNoTracking().ToDictionaryAsync(d => d.Code, ct));
 
     private static void CheckQuantity(decimal quantity)
     {
