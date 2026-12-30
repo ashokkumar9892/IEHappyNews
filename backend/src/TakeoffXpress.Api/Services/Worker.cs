@@ -105,6 +105,7 @@ public class PipelineService(TakeoffDbContext db, IEnumerable<IPlanCounter> coun
         db.ChangeTracker.Clear();
         var job = await db.Jobs.Include(j => j.Lines).Include(j => j.Materials).AsSplitQuery().FirstAsync(j => j.Id == id, ct);
         MaterialResult? best = null;
+        List<string> Wrong(MaterialResult r) => [.. ListCheck.Problems(job, r.Lines, r.Facts), .. MasterCommand.OpenPoints(r)];
         var errors = new List<string>();
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(CountLimit);
@@ -120,11 +121,11 @@ public class PipelineService(TakeoffDbContext db, IEnumerable<IPlanCounter> coun
                 {
                     best = await counter.BuildListAsync(job, plans!, [], limit.Token);
                     job.ListModel = $"{counter.Name} ({counter.Model})";
-                    if (ListCheck.Problems(job, best.Lines, best.Facts) is { Count: > 0 } problems)
+                    if (Wrong(best) is { Count: > 0 } problems)
                     {
                         // One more try, told exactly what does not add up. The better answer is kept, and people see what is left.
                         var second = await counter.BuildListAsync(job, plans!, problems, limit.Token);
-                        if (ListCheck.Problems(job, second.Lines, second.Facts).Count <= problems.Count) best = second;
+                        if (Wrong(second).Count <= problems.Count) best = second;
                     }
                 }
                 catch (Exception e) when (!ct.IsCancellationRequested)

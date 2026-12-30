@@ -4,7 +4,7 @@ using TakeoffXpress.Api.Data;
 
 namespace TakeoffXpress.Api.Services;
 
-/// <summary>The two lists. Same quantities; only the supply house's has places for prices, and neither mentions our fee.</summary>
+/// <summary>The two lists. Same quantities; only the supply house's has a place for a price, one for the whole package, and neither mentions our fee.</summary>
 public static class Lists
 {
     public const string ExcelType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -21,49 +21,20 @@ public static class Lists
 
     private static string Notes(MaterialLine m) => string.Join(". ", new[] { m.Verify ? "VERIFY" : null, m.EstimateOnly ? "ESTIMATE ONLY" : null, m.Note }.Where(n => !string.IsNullOrEmpty(n)));
 
-    /// <summary>Both orders of the quote, each on its own sheet, and one summary with the total of both.</summary>
+    private static string Item(MaterialLine m) => m.Description + (Notes(m) is { Length: > 0 } n ? $" ({n})" : "");
+
+    /// <summary>Both orders, each on its own sheet, and one blank for the price of everything. The supply house prices the lines in its own system.</summary>
     public static byte[] ForSupplyHouse(Job job)
     {
         using var book = new XLWorkbook();
-        var summary = book.AddWorksheet("Quote summary");
-        var totals = new List<(string Name, string Cell)>();
-        foreach (var (name, lines) in Orders(job))
-        {
-            var sheet = book.AddWorksheet(name);
-            var row = Heading(sheet, job, $"{name} material to price", "Item", "Quantity", "Unit", "Catalog number", "Unit price", "Line total", "Notes");
-            Widths(sheet, 60, 11, 8, 18, 13, 14, 44);
-            var first = row;
-            foreach (var m in lines)
-            {
-                sheet.Cell(row, 1).Value = m.Description;
-                sheet.Cell(row, 2).Value = m.Quantity;
-                sheet.Cell(row, 3).Value = m.Unit;
-                sheet.Cell(row, 6).FormulaA1 = $"IF(E{row}=\"\",\"\",B{row}*E{row})";
-                sheet.Cell(row, 7).Value = Notes(m);
-                row++;
-            }
-            sheet.Range(first, 1, row - 1, 7).Style.Alignment.SetWrapText().Alignment.SetVertical(XLAlignmentVerticalValues.Top);
-            sheet.Cell(row, 5).Value = $"{name} subtotal";
-            sheet.Cell(row, 6).FormulaA1 = $"SUM(F{first}:F{row - 1})";
-            sheet.Row(row).Style.Font.Bold = true;
-            sheet.Range(first, 5, row, 6).Style.NumberFormat.Format = "$#,##0.00";
-            sheet.Range(first, 4, row - 1, 5).Style.Fill.BackgroundColor = XLColor.LightYellow;
-            totals.Add((name, $"{name}!F{row}"));
-        }
-
-        var line = Heading(summary, job, "Quote summary", "Order", "Subtotal");
-        Widths(summary, 60, 26);
-        var top = line;
-        foreach (var (name, cell) in totals)
-        {
-            summary.Cell(line, 1).Value = name;
-            summary.Cell(line++, 2).FormulaA1 = cell;
-        }
-        summary.Cell(line, 1).Value = "Total for both orders";
-        summary.Cell(line, 2).FormulaA1 = $"SUM(B{top}:B{line - 1})";
-        summary.Row(line).Style.Font.Bold = true;
-        summary.Range(top, 2, line, 2).Style.NumberFormat.Format = "$#,##0.00";
-        Facts(summary, line + 2, job);
+        var quote = book.AddWorksheet("Package price");
+        var row = Heading(quote, job, "Package price");
+        Widths(quote, 60, 26);
+        quote.Cell(row, 1).Value = "Package price, both orders";
+        quote.Row(row).Style.Font.Bold = true;
+        quote.Cell(row, 2).Style.NumberFormat.SetFormat("$#,##0.00").Fill.SetBackgroundColor(XLColor.LightYellow).Border.SetOutsideBorder(XLBorderStyleValues.Thin);
+        Facts(quote, row + 2, job);
+        OrderSheets(book, job);
         Tables(book, job);
         return Save(book);
     }
@@ -71,27 +42,35 @@ public static class Lists
     public static byte[] ForContractor(Job job)
     {
         using var book = new XLWorkbook();
-        foreach (var (name, lines) in Orders(job))
-        {
-            var sheet = book.AddWorksheet(name);
-            var row = Heading(sheet, job, $"{name} material", "Description", "Unit", "Quantity", "Notes");
-            Widths(sheet, 52, 8, 11, 50);
-            foreach (var m in lines)
-            {
-                sheet.Cell(row, 1).Value = m.Description;
-                sheet.Cell(row, 2).Value = m.Unit;
-                sheet.Cell(row, 3).Value = m.Quantity;
-                sheet.Cell(row, 4).Value = Notes(m);
-                sheet.Row(row++).Style.Alignment.SetWrapText().Alignment.SetVertical(XLAlignmentVerticalValues.Top);
-            }
-        }
-        var facts = book.AddWorksheet("Check before ordering");
+        OrderSheets(book, job);
+        var title = Title(job);
+        var facts = book.AddWorksheet(title);
         Widths(facts, 60, 26);
-        Facts(facts, Heading(facts, job, "Check before ordering"), job);
+        Facts(facts, Heading(facts, job, title), job);
         Tables(book, job);
         CountSheets(book, job);
         return Save(book);
     }
+
+    private static void OrderSheets(XLWorkbook book, Job job)
+    {
+        foreach (var (name, lines) in Orders(job))
+        {
+            var sheet = book.AddWorksheet(name);
+            var row = Heading(sheet, job, $"{name} material", "Item", "Quantity", "Unit");
+            Widths(sheet, 80, 11, 8);
+            foreach (var m in lines)
+            {
+                sheet.Cell(row, 1).Value = Item(m);
+                sheet.Cell(row, 2).Value = m.Quantity;
+                sheet.Cell(row, 3).Value = m.Unit;
+                sheet.Row(row++).Style.Alignment.SetWrapText().Alignment.SetVertical(XLAlignmentVerticalValues.Top);
+            }
+        }
+    }
+
+    /// <summary>Lists made before version 3 of the master command have things to verify instead of assumptions.</summary>
+    private static string Title(Job job) => job.ListNotes?.StartsWith(MasterCommand.AsDrawn, StringComparison.Ordinal) == false ? "Check before ordering" : "Assumptions";
 
     /// <summary>The breakers of each panel and the wire estimate, from the lines of the two orders, so they always say the same.</summary>
     private static void Tables(XLWorkbook book, Job job)
@@ -174,13 +153,13 @@ public static class Lists
         }
     }
 
-    /// <summary>Where and when, and what must be confirmed.</summary>
+    /// <summary>Where and when, what is not included, and the assumptions.</summary>
     private static void Facts(IXLWorksheet sheet, int row, Job job)
     {
         foreach (var (name, value) in new[] { ("Delivery address", job.JobAddress), ("Quote needed by", Day(job.QuoteDate)), ("Rough delivery date", Day(job.RoughDate)), ("Trim delivery date", Day(job.TrimDate)) })
         {
             sheet.Cell(row, 1).Value = name;
-            sheet.Cell(row, 2).Value = value ?? "To be confirmed";
+            sheet.Cell(row, 2).Value = value ?? "Not given";
             sheet.Cell(row++, 2).Style.Alignment.SetWrapText();
         }
         if (ListCheck.Facts(job)?.NotIncluded is { Count: > 0 } left)
@@ -194,7 +173,7 @@ public static class Lists
             }
         }
         if (job.ListNotes is null) return;
-        sheet.Cell(++row, 1).Value = "Confirm before ordering";
+        sheet.Cell(++row, 1).Value = Title(job);
         sheet.Cell(row++, 1).Style.Font.SetBold();
         foreach (var note in job.ListNotes.Split('\n'))
         {
@@ -214,7 +193,7 @@ public static class Lists
         var passOn = job.ContractorEmail is null;
         List<MailAttachment> files = [new(FileName(job, true), ExcelType, ForSupplyHouse(job))];
         if (passOn) files.Add(new(FileName(job, false), ExcelType, ForContractor(job)));
-        var intro = $"The checked rough and trim material lists for {job.ProjectName}{(job.ContractorName is null ? "" : $" ({job.ContractorName})")} are attached, ready to price as two orders on one quote." +
+        var intro = $"The checked rough and trim material lists for {job.ProjectName}{(job.ContractorName is null ? "" : $" ({job.ContractorName})")} are attached, ready to price as one package." +
                     (passOn ? " The second file is the contractor's copy, with quantities only: please pass it on with your quote." : " We sent the contractor a copy with quantities only.");
         return Compose(job, job.SupplyHouse!.Email, "Material lists to price", intro, files);
     }
@@ -228,7 +207,7 @@ public static class Lists
         static string E(string s) => WebUtility.HtmlEncode(s);
         if (job.Revision > 1) (title, intro) = ("REVISED: " + title, "This replaces the lists we sent before. " + intro);
         var orders = Orders(job);
-        var text = $"{intro}\n\n{string.Join("\n\n", orders.Select(o => $"{o.Name.ToUpperInvariant()}\n{string.Join("\n", o.Lines.Select(m => $"{m.Quantity:0.##} {m.Unit}  {m.Description}{(Notes(m) is { Length: > 0 } n ? $" ({n})" : "")}"))}"))}\n\n{Note}\nReference {job.Reference}\n";
+        var text = $"{intro}\n\n{string.Join("\n\n", orders.Select(o => $"{o.Name.ToUpperInvariant()}\n{string.Join("\n", o.Lines.Select(m => $"{m.Quantity:0.##} {m.Unit}  {Item(m)}"))}"))}\n\n{Note}\nReference {job.Reference}\n";
         var rows = string.Concat(orders.Select(o => $"<tr><th colspan=\"2\" style=\"padding:16px 0 4px;text-align:left\">{E(o.Name)}</th></tr>" + string.Concat(o.Lines.Select(m =>
             $"<tr><td style=\"padding:6px 12px 6px 0;text-align:right;white-space:nowrap;vertical-align:top\">{m.Quantity:#,0.##} {E(m.Unit)}</td><td style=\"padding:6px 0\">{E(m.Description)}{(Notes(m) is { Length: > 0 } n ? $"<br><span style=\"color:#51606e;font-size:13px\">{E(n)}</span>" : "")}</td></tr>"))));
         var html = $"""

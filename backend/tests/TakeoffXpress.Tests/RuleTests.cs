@@ -120,6 +120,7 @@ public class RuleTests
         Assert.EndsWith("- nothing appears in both orders\n", first);
         Assert.DoesNotContain("Count to check", first);
         Assert.All(Catalog.Items, d => Assert.Contains($"\n- {d.Name}\n", first));
+        foreach (var expected in new[] { "BID WHAT YOU SEE.", "PACKAGE PRICE:", "Up to 3,000 square feet of living space: 200A service" }) Assert.Contains(expected, first);
         Assert.Contains("- 4-gang boxes are wrong", MasterCommand.ListQuestion(["4-gang boxes are wrong"]));
     }
 
@@ -144,44 +145,47 @@ public class RuleTests
 
     private static Job Listed() => new()
     {
-        Id = 7, ProjectName = "Oak St", Revision = 1, SupplyHouse = new() { Name = "Acme", Email = "quotes@acme.example" }, Lines = JobWith(("receptacle", 2)).Lines, ListNotes = "Wire: contractor to provide quantities.",
-        Materials = [new() { List = MaterialList.Rough, Category = "gang_box", Gang = 1, Description = "=1+1 box", Calculated = 2, Verify = true }, new() { List = MaterialList.Rough, Description = "Left out", Calculated = 3, Override = 0 },
+        Id = 7, ProjectName = "Oak St", Revision = 1, SupplyHouse = new() { Name = "Acme", Email = "quotes@acme.example" }, Lines = JobWith(("receptacle", 2)).Lines, ListNotes = "Based on the plans as drawn.\nRange: 50A, 240V.",
+        Materials = [new() { List = MaterialList.Rough, Category = "gang_box", Gang = 1, Description = "=1+1 box", Calculated = 2, Note = "New work" }, new() { List = MaterialList.Rough, Description = "Left out", Calculated = 3, Override = 0 },
             new() { List = MaterialList.Trim, Category = "device", DeviceCode = "receptacle", Description = "Receptacle", Calculated = 2 },
-            new() { List = MaterialList.Trim, Category = "breaker", Description = "20A breaker", Calculated = 3, Poles = 1, PanelCounts = "2,1", Sort = 1 }, new() { List = MaterialList.Rough, Category = "wire", Description = "12/2 cable", Calculated = 2, Unit = "roll", Feet = 460, Sort = 1 }],
+            new() { List = MaterialList.Trim, Category = "breaker", Description = "20A breaker", Calculated = 3, Poles = 1, PanelCounts = "2,1", Sort = 1 }, new() { List = MaterialList.Rough, Category = "wire", Description = "12/2 cable", Calculated = 2, Unit = "roll", Feet = 460, Sort = 1, EstimateOnly = true }],
         ListFacts = JsonSerializer.Serialize(TwoPanels with { NotIncluded = ["Car charger"] })
     };
 
     [Fact]
-    public void The_supply_house_gets_places_for_prices_and_the_contractor_only_quantities()
+    public void The_supply_house_gets_one_place_for_a_price_and_the_contractor_only_quantities()
     {
         using var price = new XLWorkbook(new MemoryStream(Lists.ForSupplyHouse(Listed())));
         using var plain = new XLWorkbook(new MemoryStream(Lists.ForContractor(Listed())));
-        Assert.Equal(["Quote summary", "Rough", "Trim", "Breakers by panel", "Wire estimate"], price.Worksheets.Select(w => w.Name));
-        Assert.Contains("Unit price", price.Worksheet("Rough").CellsUsed().Select(c => c.GetString()));
+        Assert.Equal(["Package price", "Rough", "Trim", "Breakers by panel", "Wire estimate"], price.Worksheets.Select(w => w.Name));
+        Assert.Equal(["Rough", "Trim", "Assumptions", "Breakers by panel", "Wire estimate", "Device count"], plain.Worksheets.Select(w => w.Name));
+        Assert.All([price.Worksheet("Rough"), price.Worksheet("Trim"), plain.Worksheet("Rough"), plain.Worksheet("Trim")], w => Assert.Equal(["Item", "Quantity", "Unit"], w.Row(5).CellsUsed().Select(c => c.GetString())));
+        Assert.Equal(("Package price, both orders", true), (price.Worksheet(1).Cell(5, 1).GetString(), price.Worksheet(1).Cell(5, 2).IsEmpty()));
+        Assert.DoesNotContain(price.Worksheets.SelectMany(w => w.CellsUsed()), c => c.HasFormula || c.GetString().Contains("unit price", StringComparison.OrdinalIgnoreCase) || c.GetString().Contains("total for", StringComparison.OrdinalIgnoreCase) || c.GetString().Contains("VERIFY"));
+        Assert.All([price, plain], b => Assert.Contains(b.Worksheets.SelectMany(w => w.CellsUsed()), c => c.GetString() == "Assumptions"));
         Assert.DoesNotContain(plain.Worksheets.SelectMany(w => w.CellsUsed()), c => c.GetString().Contains("price", StringComparison.OrdinalIgnoreCase) || c.HasFormula);
         Assert.All([price, plain], b => Assert.DoesNotContain(b.Worksheets.SelectMany(w => w.CellsUsed()), c => c.GetString().Contains("Left out")));
-        Assert.All([price, plain], b => Assert.Contains(b.Worksheets.SelectMany(w => w.CellsUsed()), c => c.GetString().StartsWith("Wire: contractor")));
+        Assert.All([price, plain], b => Assert.Contains(b.Worksheets.SelectMany(w => w.CellsUsed()), c => c.GetString() == "Range: 50A, 240V."));
         Assert.False(price.Worksheet("Rough").Cell(6, 1).HasFormula); // text from a plan never becomes a formula
-        Assert.Equal("VERIFY", price.Worksheet("Rough").Cell(6, 7).GetString());
+        Assert.Equal(("=1+1 box (New work)", "12/2 cable (ESTIMATE ONLY)"), (price.Worksheet("Rough").Cell(6, 1).GetString(), price.Worksheet("Rough").Cell(7, 1).GetString()));
         var panels = price.Worksheet("Breakers by panel");
         Assert.Equal((2, 1, 3), (panels.Cell(6, 2).GetDouble(), panels.Cell(6, 3).GetDouble(), panels.Cell(6, 4).GetDouble()));
         Assert.Equal((3, 17), (panels.Cell(8, 2).GetDouble(), panels.Cell(9, 2).GetDouble())); // a surge protector takes a space
-        price.Worksheet("Rough").Cell(6, 5).Value = 1.5;
-        price.Worksheet("Trim").Cell(6, 5).Value = 4;
-        price.RecalculateAllFormulas();
-        Assert.Equal((3, 8, 11), (price.Worksheet(1).Cell(6, 2).GetDouble(), price.Worksheet(1).Cell(7, 2).GetDouble(), price.Worksheet(1).Cell(8, 2).GetDouble()));
     }
 
     [Fact]
     public void Lists_made_before_rough_and_trim_can_still_be_opened()
     {
         var job = Listed();
-        foreach (var m in job.Materials) (m.List, m.Category) = (null, "");
+        foreach (var m in job.Materials) (m.List, m.Category, m.Verify) = (null, "", true);
+        job.ListNotes = "Box type";
         (job.ListFacts, job.Lines) = (null, [new() { Room = "Hall", DeviceCode = "switch_1p", Contents = "switch_1p:2,receptacle:1", Gang = 3, Quantity = 2 }]);
         using (var count = new XLWorkbook(new MemoryStream(Lists.ForCount(job))))
             Assert.Equal(("Duplex receptacle", 2, "Single-pole switch", 4, "3-gang box", 2), (count.Worksheet(1).Cell(6, 1).GetString(), count.Worksheet(1).Cell(6, 2).GetDouble(), count.Worksheet(1).Cell(7, 1).GetString(), count.Worksheet(1).Cell(7, 2).GetDouble(), count.Worksheet(1).Cell(8, 1).GetString(), count.Worksheet(1).Cell(8, 2).GetDouble()));
         using var price = new XLWorkbook(new MemoryStream(Lists.ForSupplyHouse(job)));
-        Assert.Equal(["Quote summary", "Material"], price.Worksheets.Select(w => w.Name));
+        Assert.Equal(["Package price", "Material"], price.Worksheets.Select(w => w.Name));
+        Assert.Contains("VERIFY", price.Worksheet("Material").Cell(6, 1).GetString());
+        Assert.Contains("Check before ordering", price.Worksheet(1).CellsUsed().Select(c => c.GetString()));
     }
 
     [Fact]
@@ -211,8 +215,8 @@ public class RuleTests
         Assert.False(IntakeService.Matches("a@x.example", "b@x.example"));
     }
 
-    private const string Answer = """{"stopped":"","device_count":[{"item":"Duplex receptacle","count":2}],"total_devices":2,"boxes_and_wired_locations":[{"item":"Switch box, 1-gang","count":1}],"verify":["Blurred symbol, section 3"],"not_on_the_plan":[],"symbol_list":[{"section":1,"x":10,"y":20.5,"item":"Duplex receptacle"},{"section":12,"x":99,"y":0,"item":"Duplex receptacle"}]}""";
-    private const string ListAnswer = """{"lines":[{"list":"trim","category":"breaker","item":"","gang":0,"description":"20A breaker","quantity":3,"unit":"ea","note":"","verify":true,"estimate_only":false,"feet":0,"poles":1,"panel_counts":[2,1]}],"panels":[{"name":"Garage","spaces":20,"surge_spaces":2}],"scale":"","square_feet":"","not_included":["Car charger"],"verify_before_ordering":["Box type"],"statements":["Need trench length and utility requirements."]}""";
+    private const string Answer = """{"stopped":"","device_count":[{"item":"Duplex receptacle","count":2}],"total_devices":2,"boxes_and_wired_locations":[{"item":"Switch box, 1-gang","count":1}],"checker_notes":["Section 3: counted as GFCI","b","c","d","e","f"],"not_on_the_plan":[],"symbol_list":[{"section":1,"x":10,"y":20.5,"item":"Duplex receptacle"},{"section":12,"x":99,"y":0,"item":"Duplex receptacle"}]}""";
+    private const string ListAnswer = """{"lines":[{"list":"trim","category":"breaker","item":"","gang":0,"description":"20A breaker","quantity":3,"unit":"ea","note":"","estimate_only":false,"feet":0,"poles":1,"panel_counts":[2,1]}],"panels":[{"name":"Garage","spaces":20,"surge_spaces":2}],"not_included":["Car charger"],"assumptions":["Range: 50A, 240V."]}""";
 
     [Fact]
     public void Answers_are_read_and_bad_ones_refused()
@@ -220,15 +224,21 @@ public class RuleTests
         var count = MasterCommand.ParseCount(Answer, 12);
         Assert.Equal((2, 1, 0, 2), (count.Totals["receptacle"], count.Totals["box_1"], count.Totals["doorbell"], count.Symbols.Count));
         Assert.Empty(count.Mismatches);
-        Assert.Equal("Verify:\n- Blurred symbol, section 3", count.Notes);
+        Assert.Equal("Checker notes:\n- Section 3: counted as GFCI\n- b\n- c\n- d\n- e", count.Notes);
         foreach (var bad in new[] { "", "{}", Answer.Replace("Switch box, 1-gang", "Toaster"), Answer.Replace("\"count\":2", "\"count\":-2"), Answer.Replace("\"section\":12", "\"section\":13"), Answer.Replace("Switch box, 1-gang", "Duplex receptacle"), Answer[..60] })
             Assert.Throws<CountException>(() => MasterCommand.ParseCount(bad, 12));
-        var stopped = """{"stopped":"The symbols are too small","device_count":[],"total_devices":0,"boxes_and_wired_locations":[],"verify":[],"not_on_the_plan":[],"symbol_list":[]}""";
+        var stopped = """{"stopped":"The symbols are too small","device_count":[],"total_devices":0,"boxes_and_wired_locations":[],"checker_notes":[],"not_on_the_plan":[],"symbol_list":[]}""";
         Assert.Contains("too small", Assert.Throws<CountException>(() => MasterCommand.ParseCount(stopped, 12)).Message);
 
         var lists = MasterCommand.ParseList(ListAnswer);
-        Assert.Equal((MaterialList.Trim, 1, "2,1", 3m, true), (lists.Lines[0].List!.Value, lists.Lines[0].Poles, lists.Lines[0].PanelCounts, lists.Lines[0].Quantity, lists.Lines[0].Verify));
-        Assert.Equal("Need trench length and utility requirements.\nBox type", lists.Notes);
+        Assert.Equal((MaterialList.Trim, 1, "2,1", 3m), (lists.Lines[0].List!.Value, lists.Lines[0].Poles, lists.Lines[0].PanelCounts, lists.Lines[0].Quantity));
+        Assert.Equal("Based on the plans as drawn.\nRange: 50A, 240V.", lists.Notes);
+        Assert.Empty(MasterCommand.OpenPoints(lists));
+        // The website adds the load calculation, once there is a service, and that is no open point.
+        lists = MasterCommand.ParseList(ListAnswer.Replace("trim", "rough").Replace("\"breaker\"", "\"service\"").Replace("\"Range", "\"Based on the plans as drawn. Panel: garage.\",\"Range"));
+        Assert.Equal("Based on the plans as drawn.\nPanel: garage.\nRange: 50A, 240V.\nThe service size must be confirmed with a load calculation.", lists.Notes);
+        Assert.Empty(MasterCommand.OpenPoints(lists));
+        Assert.Equal(3, MasterCommand.OpenPoints(MasterCommand.ParseList(ListAnswer.Replace("20A breaker", "20A breaker, verify").Replace("Range: 50A, 240V.", "Is the range electric?").Replace("Car charger", "Heat: to be determined"))).Count);
         Assert.Equal((20, "Car charger"), (lists.Facts.Panels[0].Spaces, lists.Facts.NotIncluded[0]));
         foreach (var bad in new[] { "{}", ListAnswer.Replace("trim", "both"), ListAnswer.Replace(":3,", ":0,"), ListAnswer.Replace("\"breaker\"", "\"x\"") }) Assert.Throws<CountException>(() => MasterCommand.ParseList(bad));
     }

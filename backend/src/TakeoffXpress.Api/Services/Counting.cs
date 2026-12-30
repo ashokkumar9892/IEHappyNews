@@ -215,6 +215,6 @@ public class DemoCounter(int number) : IPlanCounter
         foreach (var d in Catalog.Counted.Where(d => d.Code is not ("fan_exhaust" or "receptacle_popup") && !(ListCheck.OwnerSuppliesFixtures(job) && (d.Code.StartsWith("light_") || d.Code == "fan_ceiling")))) Add(MaterialList.Trim, "device", d.Name, n[d.Code], d.Code);
         foreach (var (gang, boxes) in ListCheck.GangBoxes(n)) Add(MaterialList.Trim, "plate", $"{gang}-gang plate", boxes, gang: gang);
         Add(MaterialList.Trim, "cover", "In-use cover", n["receptacle_wp"]);
-        return new MaterialResult(lines, "Demo: made without an AI program.\nWire: contractor to provide quantities.", new ListFacts([], "", "", ["Service, breakers and wire"]));
+        return new MaterialResult(lines, $"{MasterCommand.AsDrawn}\nDemo: made without an AI program.", new ListFacts([], "", "", ["Service, breakers and wire"]));
     }
 }

@@ -15,7 +15,7 @@ public record ListFacts(List<PanelInfo> Panels, string Scale, string SquareFeet,
 public record MaterialResult(List<MaterialLine> Lines, string? Notes, ListFacts Facts);
 
 /// <summary>
-/// Mike's takeoffXpress master command, version 2 (Dec 29, 2026). Its text is in MasterCommand.txt, word for word, and goes to the programs whole;
+/// Mike's takeoffXpress master command, version 3 (Dec 30, 2026). Its text is in MasterCommand.txt, word for word, and goes to the programs whole;
 /// only the double braces are filled in. How to write the answer so that code can read and check it is a separate message.
 /// </summary>
 public static partial class MasterCommand
@@ -54,8 +54,8 @@ public static partial class MasterCommand
         - device_count: the DEVICE COUNT table, every device name once.
         - total_devices: TOTAL DEVICES.
         - boxes_and_wired_locations: the BOXES AND WIRED LOCATIONS table, every name once.
-        - verify: the VERIFY lines.
-        - not_on_the_plan: the NOT ON THE PLAN list.
+        - checker_notes: the CHECKER NOTES, most important first. No questions.
+        - not_on_the_plan: the items of the NOT ON THE PLAN line, names only.
         - symbol_list: the SYMBOL LIST. The position in the section is x and y, the center of the symbol in percent of the area inside the blue border: x from 0 at its left edge to 100 at its right edge, y from 0 at its top edge to 100 at its bottom edge.
         """;
 
@@ -70,9 +70,9 @@ public static partial class MasterCommand
         static object Table(Device[] items) => List(Obj(new { item = OneOf(items.Select(d => d.Name)), count = Int }, "item", "count"));
         return Obj(new
             {
-                stopped = Str, device_count = Table(Catalog.Counted), total_devices = Int, boxes_and_wired_locations = Table(Catalog.Boxes), verify = List(Str), not_on_the_plan = List(Str),
+                stopped = Str, device_count = Table(Catalog.Counted), total_devices = Int, boxes_and_wired_locations = Table(Catalog.Boxes), checker_notes = List(Str), not_on_the_plan = List(Str),
                 symbol_list = List(Obj(new { section = Int, x = Num, y = Num, item = OneOf(Catalog.Counted.Select(d => d.Name)) }, "section", "x", "y", "item"))
-            }, "stopped", "device_count", "total_devices", "boxes_and_wired_locations", "verify", "not_on_the_plan", "symbol_list");
+            }, "stopped", "device_count", "total_devices", "boxes_and_wired_locations", "checker_notes", "not_on_the_plan", "symbol_list");
     }
 
     public static CountResult ParseCount(string json, int sections) => Read(json, root =>
@@ -89,11 +89,11 @@ public static partial class MasterCommand
             totals[code] = count;
         }
         if (totals.Values.Sum() == 0) throw new CountException("The count came back empty.");
-        return new CountResult(totals, symbols, Notes(root, ("Verify", "verify"), ("Not on the plan", "not_on_the_plan")), CountCheck.Mismatches(totals, symbols, root.GetProperty("total_devices").GetInt32()));
+        return new CountResult(totals, symbols, Notes(root, ("Checker notes", "checker_notes"), ("Not on the plan", "not_on_the_plan")), CountCheck.Mismatches(totals, symbols, root.GetProperty("total_devices").GetInt32()));
     });
 
     private static string? Notes(JsonElement root, params (string Title, string Field)[] parts) => Text.Cut(string.Join('\n', parts
-        .Select(p => (p.Title, Lines: Strings(root, p.Field))).Where(p => p.Lines.Count > 0).Select(p => $"{p.Title}:\n{string.Join('\n', p.Lines.Select(l => "- " + l))}")), 4000);
+        .Select(p => (p.Title, Lines: Strings(root, p.Field).Take(p.Field == "checker_notes" ? 5 : 50).ToList())).Where(p => p.Lines.Count > 0).Select(p => $"{p.Title}:\n{string.Join('\n', p.Lines.Select(l => "- " + l))}")), 4000);
     private static List<string> Strings(JsonElement root, string field) => root.GetProperty(field).EnumerateArray().Select(x => OneLine(x.GetString())).Where(x => x.Length > 0).Distinct().ToList();
 
     /// <summary>The kinds of line in the two orders, which order each belongs in, and how people see them.</summary>
@@ -109,23 +109,33 @@ public static partial class MasterCommand
     public static string ListQuestion(IReadOnlyCollection<string> problems) => $"""
         APPROVED COUNT is filled in, so do PART 2 only. The full sheet and its enlarged, numbered sections are above.
 
-        Give the results in these fields. The website prints the job details, the blank price columns, the subtotals, the two tables and the final statement from them, so do not write those yourself.
+        Give the results in these fields. The website prints the job details, the two tables, the blank package price and the final statement from them, so do not write those yourself.
         - lines: every line of ORDER 1 (list rough) and ORDER 2 (list trim), in the order a wholesaler would read them. In each line:
           - category: gang_box for the 1-gang and larger boxes of switches, receptacles and 240V receptacles; weatherproof_box; ceiling_box for the round ceiling boxes; fan_box for the fan-rated boxes; wall_box for the round wall boxes; floor_box; popup_unit; ceiling_outlet_box for ceiling receptacles; exhaust_fan; service for meter and main equipment, disconnects, panels, surge protection, grounding, conduit and fittings of the service; wire for all cable and wire, the feeders too; fitting for staples and wire connectors; device for each receptacle, switch, light, ceiling fan and alarm itself; plate for wall plates; cover for the in-use covers of weatherproof receptacles; breaker; other.
           - item: for a device or an exhaust fan, its exact name in the approved count. Otherwise "".
           - gang: the gang size of a gang_box or plate. Otherwise 0.
-          - description: up to 150 characters, plain, with size, amperage, voltage and color where known. Do not write VERIFY or ESTIMATE in it: set verify and estimate_only, and say why in note, in a few words.
+          - description: up to 150 characters, plain, with size, amperage, voltage and color.
+          - note: "" normally, or a few words the supply house needs. Set estimate_only for wire, staples and connectors instead of writing ESTIMATE.
           - quantity and unit: what to order, in ea, ft, roll, box or similar.
           - feet: for wire, the estimated feet with the 15% included. Otherwise 0.
           - poles: for a breaker, the spaces one takes. Otherwise 0.
           - panel_counts: for a breaker, how many go in each panel, in the order of panels. Otherwise empty. The quantity must be their sum. The main breaker that comes with a panel is part of the panel, not a breaker line.
-        - panels: each panel, with its name, its number of spaces, and the spaces its surge protector takes. Empty if the service is to be determined.
-        - scale: the scale used and how you found it. square_feet: the approximate square footage. Use "" if there is none.
+        - panels: each panel, with its name, its number of spaces, and the spaces its surge protector takes.
         - not_included: the NOT INCLUDED list.
-        - verify_before_ordering: the VERIFY BEFORE ORDERING lines.
-        - statements: other statements the command asks for that apply, such as "Service: to be determined", "Need trench length and utility requirements." and that the service size must be confirmed with a load calculation.
+        - assumptions: the ASSUMPTIONS lines, statements only. Include how you found the scale, the approximate square footage, and service wire supplied by the utility if that applies. The website adds that the service size must be confirmed with a load calculation, so leave that out.
+        Never write a question, or VERIFY, CONFIRM or TO BE DETERMINED, in any field.
         {(problems.Count == 0 ? "" : $"\nYour last answer did not pass the checks. Correct this:\n{string.Join("\n", problems.Select(p => "- " + p))}")}
         """;
+
+    /// <summary>The first assumption, always. Lists made before version 3 of the command do not have it: theirs are things to verify.</summary>
+    public const string AsDrawn = "Based on the plans as drawn.";
+    public const string LoadCalculation = "The service size must be confirmed with a load calculation.";
+
+    [GeneratedRegex(@"\bverify\b|\bconfirm\b|\bto be (determined|confirmed)\b|\?", RegexOptions.IgnoreCase)] private static partial Regex Open();
+
+    /// <summary>Questions and open points, which this command does not allow in the lists.</summary>
+    public static List<string> OpenPoints(MaterialResult r) => r.Lines.SelectMany(l => new[] { l.Description, l.Note ?? "" }).Concat((r.Notes ?? "").Split('\n')).Concat(r.Facts.NotIncluded)
+        .Where(t => t != LoadCalculation && Open().IsMatch(t)).Distinct().Select(t => $"Make the choice yourself and state it, without a question, VERIFY, CONFIRM or TO BE DETERMINED: {t}").ToList();
 
     private static string OneLine(string? s) => s is null ? "" : string.Join(' ', s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
@@ -134,11 +144,11 @@ public static partial class MasterCommand
             lines = List(Obj(new
             {
                 list = OneOf(["rough", "trim"]), category = OneOf(Categories.Keys), item = OneOf(Catalog.Counted.Select(d => d.Name).Append("")), gang = Int, description = Str, quantity = Num, unit = Str,
-                note = Str, verify = Bool, estimate_only = Bool, feet = Num, poles = Int, panel_counts = List(Int)
-            }, "list", "category", "item", "gang", "description", "quantity", "unit", "note", "verify", "estimate_only", "feet", "poles", "panel_counts")),
-            panels = List(Obj(new { name = Str, spaces = Int, surge_spaces = Int }, "name", "spaces", "surge_spaces")), scale = Str, square_feet = Str,
-            not_included = List(Str), verify_before_ordering = List(Str), statements = List(Str)
-        }, "lines", "panels", "scale", "square_feet", "not_included", "verify_before_ordering", "statements");
+                note = Str, estimate_only = Bool, feet = Num, poles = Int, panel_counts = List(Int)
+            }, "list", "category", "item", "gang", "description", "quantity", "unit", "note", "estimate_only", "feet", "poles", "panel_counts")),
+            panels = List(Obj(new { name = Str, spaces = Int, surge_spaces = Int }, "name", "spaces", "surge_spaces")),
+            not_included = List(Str), assumptions = List(Str)
+        }, "lines", "panels", "not_included", "assumptions");
 
     public static MaterialResult ParseList(string json) => Read(json, root =>
     {
@@ -157,15 +167,16 @@ public static partial class MasterCommand
             {
                 List = l.GetProperty("list").GetString() switch { "rough" => MaterialList.Rough, "trim" => MaterialList.Trim, _ => throw new CountException("The answer was not in the expected format.") },
                 Sort = lines.Count, Category = category, DeviceCode = Catalog.CodeOf(l.GetProperty("item").GetString()) ?? "", Gang = gang, Description = Text.Cut(l.GetProperty("description").GetString(), 200) ?? "Undescribed item",
-                Calculated = quantity, Unit = Text.Cut(l.GetProperty("unit").GetString(), 10) ?? "ea", Note = Text.Cut(l.GetProperty("note").GetString(), 300), Verify = l.GetProperty("verify").GetBoolean(),
+                Calculated = quantity, Unit = Text.Cut(l.GetProperty("unit").GetString(), 10) ?? "ea", Note = Text.Cut(l.GetProperty("note").GetString(), 300),
                 EstimateOnly = l.GetProperty("estimate_only").GetBoolean(), Feet = category == "wire" && feet > 0 ? feet : null, Poles = category == "breaker" ? poles : 0, PanelCounts = category == "breaker" ? string.Join(',', counts) : ""
             });
         }
         if (lines.Count == 0) throw new CountException("The lists came back empty.");
         var panels = root.GetProperty("panels").EnumerateArray().Select(p => new PanelInfo(Text.Cut(p.GetProperty("name").GetString(), 80) ?? "Panel", p.GetProperty("spaces").GetInt32(), p.GetProperty("surge_spaces").GetInt32())).ToList();
         if (panels.Count > 12 || panels.Any(p => p.Spaces is < 0 or > 200 || p.SurgeSpaces is < 0 or > 10)) throw new CountException("The lists had a panel that makes no sense.");
-        return new MaterialResult(lines, Text.Cut(string.Join('\n', Strings(root, "statements").Concat(Strings(root, "verify_before_ordering")).Distinct()), 4000),
-            new ListFacts(panels, Text.Cut(OneLine(root.GetProperty("scale").GetString()), 300) ?? "", Text.Cut(OneLine(root.GetProperty("square_feet").GetString()), 100) ?? "", Strings(root, "not_included")));
+        var assumptions = Strings(root, "assumptions").Select(a => a.StartsWith(AsDrawn, StringComparison.OrdinalIgnoreCase) ? a[AsDrawn.Length..].Trim() : a).Where(a => a.Length > 0).Prepend(AsDrawn).ToList();
+        if (lines.Any(l => l.Category == "service")) assumptions.Add(LoadCalculation);
+        return new MaterialResult(lines, Text.Cut(string.Join('\n', assumptions), 4000), new ListFacts(panels, "", "", Strings(root, "not_included")));
     });
 
     private static T Read<T>(string json, Func<JsonElement, T> read)

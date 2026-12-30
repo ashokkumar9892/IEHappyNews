@@ -72,7 +72,7 @@ public class Job
     public string? ExternalId { get; set; }
     public DateTime ReceivedAt { get; set; }
 
-    // Job details for the material lists. An empty one makes its lines VERIFY.
+    // Job details for the material lists. For an empty one the program uses a standard choice and lists it under Assumptions.
     public string? JobAddress { get; set; }
     public DateOnly? QuoteDate { get; set; }
     public DateOnly? RoughDate { get; set; }
@@ -84,7 +84,7 @@ public class Job
     public string? RecessedType { get; set; }
     public int? SquareFootage { get; set; }
     public string? FixturesBy { get; set; }
-    // The service is usually not on the plans, so the contractor has to be asked.
+    // The service is usually not on the plans, so it is worth asking the contractor.
     public string? ServiceSize { get; set; }
     public string? ServiceType { get; set; }
     public string? MeterLocation { get; set; }
@@ -101,7 +101,7 @@ public class Job
     public DateTime? CheckersNotifiedAt { get; set; }
 
     public DateTime? CountApprovedAt { get; set; }
-    /// <summary>What must be confirmed before ordering, one item a line.</summary>
+    /// <summary>The assumptions, one a line. Before version 3 of the master command: what must be confirmed before ordering.</summary>
     public string? ListNotes { get; set; }
     /// <summary>Which program made the lists.</summary>
     public string? ListModel { get; set; }
@@ -228,6 +228,7 @@ public class MaterialLine
     public string DeviceCode { get; set; } = "";
     public int Gang { get; set; }
     public string? Note { get; set; }
+    /// <summary>Only on lists made before version 3 of the master command.</summary>
     public bool Verify { get; set; }
     public bool EstimateOnly { get; set; }
     public string Description { get; set; } = "";
